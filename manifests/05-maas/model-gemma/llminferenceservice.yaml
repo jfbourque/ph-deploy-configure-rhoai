@@ -7,9 +7,8 @@
 # the two cannot hold the same GPU. With 2+ GPUs both run side by side.
 #
 # Model build: NVFP4 (~16 GB, fits 24 GB GPUs such as the L4/A10 via Marlin kernels). On H100 /
-# Hopper use the FP8 build instead (native FP8, more context):
-#   uri: oci://registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-fp8-dynamic:3.0
-#   and raise --max-model-len to 32768 (see manifests/04-vllm/gemma-4-26b-h100).
+# Hopper apply manifests/05-maas/model-gemma-h100 instead: FP8 build (native FP8), 32K context and
+# the nvidia-h100 hardware profile.
 apiVersion: serving.kserve.io/v1alpha1
 kind: LLMInferenceService
 metadata:

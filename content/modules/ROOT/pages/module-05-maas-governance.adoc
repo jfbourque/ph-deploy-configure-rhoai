@@ -1268,8 +1268,8 @@ spec:
       - name: main
         image: registry.redhat.io/rhaii/vllm-cuda-rhel9@sha256:b75c...                   # <4>
 ----
-<1> NVFP4 build (about 16 GB), sized for 24 GB GPUs such as the L4. On H100, use the FP8 build
-    (see the comment in the manifest).
+<1> NVFP4 build (about 16 GB), sized for 24 GB GPUs such as the L4. On H100, apply
+    `manifests/05-maas/model-gemma-h100` instead (FP8 build, 32K context, `nvidia-h100` profile).
 <2> The OpenAI model id that clients send.
 <3> Attaches the model to the MaaS gateway, like the CPU model in Exercise 4.
 <4> The vLLM CUDA image of the RHOAI {rhoai_version} `vllm-cuda-runtime-template`.

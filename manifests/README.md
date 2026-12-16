@@ -16,7 +16,7 @@ after each. Paths are referenced from the AsciiDoc pages and are relative to the
 | Alternative CPU model (Qwen2.5-0.5B) for Modules 5 & 6 | `05-maas/{model,subscription}-qwen`, `06-llmd/{service,maas-subscription,autoscaling-keda}-qwen` | Modules 5 & 6 (optional) |
 | MaaS (postgres, RHCL, connectivity-link, gateway, serving-operators, uwm, observability-operators, observability-datasource, enable, model, subscription, telemetry) | `05-maas/` | Module 5 (TP) |
 | llm-d + KEDA/WVA (operators, service, maas-subscription, autoscaling-keda, autoscaling) | `06-llmd/` | Module 6 (TP) |
-| Gemma GPU model through MaaS (optional): GPU LLMInferenceService + subscription | `05-maas/{model,subscription}-gemma` | Module 5, Ex10 |
+| Gemma GPU model through MaaS (optional): GPU LLMInferenceService + subscription; H100 variant (FP8, 32K) | `05-maas/{model,subscription}-gemma`, `05-maas/model-gemma-h100` | Module 5, Ex10 |
 | LiteLLM gateway (optional): base (Granite) with config fragments and Qwen/Gemma components | `07-litellm/` | Module 7 |
 | LiteLLM variants: + Qwen, + Gemma, + both | `07-litellm-qwen`, `07-litellm-gemma`, `07-litellm-qwen-gemma` | Module 7 |
 
