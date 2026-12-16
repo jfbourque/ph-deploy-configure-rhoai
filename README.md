@@ -7,6 +7,17 @@ RHOAI Deploy & Configure Workshop — A CPU-completable, hands-on lab that walks
 It is generated from the Showroom AsciiDoc source in `content/modules/ROOT/pages` with
 `python3 scripts/adoc2md.py` (run `python3 scripts/adoc2md.py --check` to verify it is up to date).
 
+⚙️ **Automated install:** [`scripts/install.sh`](scripts/install.sh) runs every workshop step from the
+manifests in this repository (log in with `oc` as cluster-admin first):
+
+```bash
+scripts/install.sh                 # list the steps
+scripts/install.sh default         # full workshop: Granite on CPU + Gemma on GPU (H100 builds on Hopper)
+scripts/install.sh preflight rhoai serving vllm-cpu   # or run selected steps
+CLEAN_DRY_RUN=yes scripts/install.sh clean            # preview removal of everything the workshop installed
+scripts/install.sh clean           # remove it (asks for confirmation)
+```
+
 **Owner:** eformat
 **Migrated from:** https://github.com/rhai-code/zt-rhoai-deploy-configure-showroom
 

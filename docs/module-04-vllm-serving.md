@@ -40,7 +40,7 @@ replace `granite-33-2b` with `qwen25-05b` in the resource names (for example
 deploy both models side by side; the MaaS catalog then lists both.
 
 > [!TIP]
-> The install runbook selects the model with `CPU_MODEL=granite` (default) or `CPU_MODEL=qwen`.
+> The install runbook (`scripts/install.sh`) selects the model with `CPU_MODEL=granite` (default) or `CPU_MODEL=qwen`.
 
 ## Exercise 1: Deploy the CPU model
 

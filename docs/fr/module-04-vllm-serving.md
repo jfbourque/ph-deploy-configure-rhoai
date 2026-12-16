@@ -40,7 +40,7 @@ ressources (par exemple `oc wait inferenceservice/qwen25-05b ...` et l'abonnemen
 Vous pouvez aussi déployer les deux modèles côte à côte ; le catalogue MaaS les liste alors tous les deux.
 
 > [!TIP]
-> Le script d'installation choisit le modèle avec `CPU_MODEL=granite` (par défaut) ou `CPU_MODEL=qwen`.
+> Le script d'installation (`scripts/install.sh`) choisit le modèle avec `CPU_MODEL=granite` (par défaut) ou `CPU_MODEL=qwen`.
 
 ## Exercice 1 : Déployer le modèle CPU
 
