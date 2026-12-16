@@ -1,0 +1,13 @@
+# LiteLLM configuration is assembled from the fragments in this ConfigMap, concatenated in file-name
+# order by the Deployment's init container (10-* ... 90-*). The base provides Granite and the
+# settings; the components in ../components add the optional Qwen and Gemma models.
+# ${CLUSTER_DOMAIN} is rendered with envsubst at apply time.
+model_list:
+  # --- Self-hosted models, called directly (in-cluster, token-protected InferenceServices) ---
+  # `openai/<served-model-name>`: vLLM speaks the OpenAI API; the served model name is the
+  # InferenceService name. api_key is the LiteLLM ServiceAccount token (see rbac-models.yaml).
+  - model_name: granite-33-2b                      # Module 4, CPU (default model)
+    litellm_params:
+      model: openai/granite-33-2b
+      api_base: https://granite-33-2b-predictor.rhoai-deploy.svc.cluster.local:8443/v1
+      api_key: os.environ/LOCAL_MODEL_TOKEN

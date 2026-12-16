@@ -1,0 +1,8 @@
+  # --- Governed models, called through the MaaS gateway (Module 5) ---
+  # Path-based MaaS routing (/<namespace>/<LLMInferenceService>/v1) with a MaaS API key, so
+  # MaaS subscriptions, token rate limits and telemetry still apply behind LiteLLM.
+  - model_name: granite-33-2b-maas
+    litellm_params:
+      model: openai/granite-33-2b
+      api_base: https://maas.${CLUSTER_DOMAIN}/rhoai-deploy/granite-33-2b-maas/v1
+      api_key: os.environ/MAAS_API_KEY

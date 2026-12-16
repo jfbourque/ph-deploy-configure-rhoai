@@ -1,0 +1,18 @@
+
+router_settings:
+  # No retry on the same deployment: a request to a vanished pod waits a full `timeout`, and a
+  # retry would double that past the 60s load-balancer idle timeout.
+  num_retries: 0
+  # Per-attempt timeout: enough for a long CPU answer (~25s for 200 tokens on Granite), and
+  # short enough that timeout + fallback stay under 60s — the idle timeout of the cloud load
+  # balancer in front of the OpenShift router on AWS (it drops silent connections at 60s,
+  # whatever the Route timeout annotation says).
+  timeout: 45
+
+litellm_settings:
+  drop_params: true          # ignore OpenAI params a backend does not support
+  request_timeout: 45
+
+general_settings:
+  # Clients must send "Authorization: Bearer <master key>" (Secret litellm-secrets).
+  master_key: os.environ/LITELLM_MASTER_KEY

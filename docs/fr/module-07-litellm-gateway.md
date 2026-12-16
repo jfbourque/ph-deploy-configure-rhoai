@@ -37,9 +37,23 @@ Dans ce module, LiteLLM sert les modèles de l'atelier de deux manières :
 | `gemma-4-26b-a4b` | `InferenceService` GPU (Module 0 / overlay GPU) | Direct, jeton de ServiceAccount |
 | `granite-33-2b-maas` | `LLMInferenceService` du Module 5 | Passerelle MaaS, clé d'API MaaS |
 | `qwen25-05b-maas` | `LLMInferenceService` du Module 5 (modèle alternatif) | Passerelle MaaS, clé d'API MaaS |
+| `gemma-4-26b-a4b-maas` | `LLMInferenceService` GPU du Module 5 (Exercice 10) | Passerelle MaaS, clé d'API MaaS |
 
-Seuls les modèles que vous avez réellement déployés sont nécessaires. LiteLLM démarre malgré tout ; appeler un modèle dont le back end
-est absent renvoie une erreur.
+Les entrées Qwen et Gemma sont **facultatives** : appliquez la variante qui correspond aux modèles que vous avez déployés.
+
+| Répertoire | Entrées de modèles |
+|---|---|
+| `manifests/07-litellm` | Granite uniquement (par défaut) |
+| `manifests/07-litellm-qwen` | Granite + Qwen, avec le repli de Granite vers Qwen utilisé à l'exercice 5 |
+| `manifests/07-litellm-gemma` | Granite + Gemma (en direct et via MaaS) |
+| `manifests/07-litellm-qwen-gemma` | Granite + Qwen + Gemma |
+
+La base contient les entrées Granite et les paramètres sous forme de fragments de configuration
+(`manifests/07-litellm/config/`). Les variantes ajoutent les fragments Qwen et Gemma, ainsi que les `RoleBindings`
+correspondants, via des composants kustomize (`manifests/07-litellm/components/`). Un conteneur d'initialisation
+assemble les fragments dans le fichier de configuration de LiteLLM. Dans une variante, l'entrée `-maas` d'un modèle
+ne fonctionne que si vous avez aussi publié ce modèle via MaaS dans le Module 5. Appeler une entrée dont le back
+end est absent renvoie une erreur.
 
 ## Prérequis
 
@@ -57,6 +71,7 @@ est absent renvoie une erreur.
 - Déployer LiteLLM sur OpenShift Container Platform avec une liste de modèles couvrant des back ends directs et gouvernés
 - Appeler plusieurs modèles via un point de terminaison unique compatible OpenAI
 - Configurer un routage de repli pour que les applications survivent à l'indisponibilité d'un modèle
+- Utiliser l'interface d'administration LiteLLM pour émettre des clés virtuelles à portée limitée et consulter l'utilisation
 
 ## Exercice 1 : Donner à LiteLLM l'accès aux modèles
 
@@ -96,7 +111,7 @@ de longue durée et d'un `RoleBinding` vers le `Role` existant de chaque modèle
    ```
    - `<1>` Le contrôleur de jetons alimente ce Secret avec un jeton de longue durée pour le ServiceAccount `litellm`.
    - `<2>` Le binding se trouve dans le projet de l'atelier, à côté des modèles.
-   - `<3>` Le `Role` créé par le Module 4 : `get` sur cet `InferenceService` précis. Les autres bindings couvrent `qwen25-05b` et `gemma-4-26b-a4b`.
+   - `<3>` Le `Role` créé par le Module 4 : `get` sur cet `InferenceService` précis. Les bindings Qwen et Gemma sont fournis avec leurs composants (`manifests/07-litellm/components/`).
 
 1. Créez le namespace (les autres manifestes sont appliqués dans l'Exercice 3) :
 
@@ -107,7 +122,8 @@ de longue durée et d'un `RoleBinding` vers le `Role` existant de chaque modèle
 ## Exercice 2 : Créer les secrets LiteLLM
 
 LiteLLM a besoin d'une **clé maître**, que les clients envoient pour s'authentifier, et d'une clé d'API MaaS par
-modèle gouverné.
+modèle gouverné. L'interface d'administration nécessite également une base de données PostgreSQL ; ses identifiants
+sont stockés dans un second secret.
 
 1. Créez le secret. Les clés d'API MaaS sont valides 90 jours au maximum ; cet exemple utilise 30 jours (`720h`) :
 
@@ -122,26 +138,41 @@ modèle gouverné.
    oc create secret generic litellm-secrets -n litellm \
      --from-literal=LITELLM_MASTER_KEY="sk-litellm-$(openssl rand -hex 16)" \
      --from-literal=MAAS_API_KEY="$(maas_key granite-33-2b-demo)" \
-     --from-literal=MAAS_QWEN_API_KEY="$(maas_key qwen25-05b-demo)"
+     --from-literal=MAAS_QWEN_API_KEY="$(maas_key qwen25-05b-demo)" \
+     --from-literal=MAAS_GEMMA_API_KEY="$(maas_key gemma-4-26b-a4b-demo)"
    ```
 
    > [!NOTE]
-   > Si vous avez ignoré le Module 5, ou si vous n'y avez déployé qu'un seul des deux modèles, la clé correspondante est vide. Les entrées directes fonctionnent toujours.
+   > Si vous avez ignoré le Module 5, ou si vous n'y avez pas publié un modèle, la clé correspondante est vide. Les entrées directes fonctionnent toujours.
+
+1. Créez le secret de la base de données. Le même mot de passe aléatoire est utilisé dans les paramètres PostgreSQL et
+   dans le `DATABASE_URL` de LiteLLM :
+
+   ```bash
+   DB_PASSWORD=$(openssl rand -hex 16)
+   oc create secret generic litellm-db -n litellm \
+     --from-literal=POSTGRESQL_USER=litellm \
+     --from-literal=POSTGRESQL_PASSWORD="${DB_PASSWORD}" \
+     --from-literal=POSTGRESQL_DATABASE=litellm \
+     --from-literal=DATABASE_URL="postgresql://litellm:${DB_PASSWORD}@litellm-db.litellm.svc.cluster.local:5432/litellm"
+   ```
 
 ### Vérification
 
-- Le secret contient trois clés :
+- `litellm-secrets` contient quatre clés et `litellm-db` contient quatre clés :
 
   ```bash
-  oc get secret litellm-secrets -n litellm -o jsonpath='{.data}' | jq 'keys'
+  oc get secret litellm-secrets litellm-db -n litellm -o json | jq -r '.items[] | "\(.metadata.name): \(.data | keys | join(", "))"'
   ```
 
 ## Exercice 3 : Configurer et déployer LiteLLM
 
-1. Examinez la liste des modèles :
+1. Examinez les fragments de configuration : la base dans `manifests/07-litellm/config/`, et les composants Qwen et
+   Gemma dans `manifests/07-litellm/components/`. L'extrait ci-dessous combine des entrées de la base
+   et du composant Qwen :
 
    ```bash
-   cat manifests/07-litellm/configmap.yaml
+   cat manifests/07-litellm/config/*.yaml manifests/07-litellm/components/qwen/*0-*.yaml
    ```
 
    ```yaml
@@ -171,18 +202,23 @@ modèle gouverné.
    - `<3>` Le point de terminaison `kube-rbac-proxy` interne au cluster (`.status.address.url` de l'`InferenceService`). Il utilise un certificat de la CA de service OpenShift (service-CA).
    - `<4>` Le jeton du ServiceAccount de l'Exercice 1, injecté sous forme de variable d'environnement.
    - `<5>` Routage MaaS basé sur le chemin. `${CLUSTER_DOMAIN}` est renseigné avec `envsubst` lors de l'application.
-   - `<6>` Portabilité des modèles : si `granite-33-2b` échoue, LiteLLM répond à partir de `qwen25-05b` (Exercice 5).
+   - `<6>` Portabilité des modèles (variante Qwen uniquement) : si `granite-33-2b` échoue, LiteLLM répond à partir de `qwen25-05b` (Exercice 5).
    - `<7>` Chaque requête client doit comporter cette clé.
 
-1. Déployez LiteLLM. Le conteneur d'initialisation du Deployment construit un bundle de CA unique à partir du bundle de confiance du cluster
-   (CA publiques, pour le nom d'hôte MaaS) et de la CA de service OpenShift (pour les points de terminaison
-   `InferenceService`) :
+1. Déployez LiteLLM avec la variante qui correspond à vos modèles (voir le tableau en haut de ce
+   module). Le conteneur d'initialisation du Deployment assemble la configuration et construit un bundle de CA unique
+   à partir du bundle de confiance du cluster (CA publiques, pour le nom d'hôte MaaS) et de la CA de service OpenShift
+   (pour les points de terminaison `InferenceService`) :
 
    ```bash
    export CLUSTER_DOMAIN=$(oc get ingress.config cluster -o jsonpath='{.spec.domain}')
-   oc kustomize manifests/07-litellm | envsubst '${CLUSTER_DOMAIN}' | oc apply -f -
+   LITELLM_DIR=manifests/07-litellm        # or -qwen, -gemma, -qwen-gemma
+   oc kustomize ${LITELLM_DIR} | envsubst '${CLUSTER_DOMAIN}' | oc apply -f -
    oc rollout status deploy/litellm -n litellm --timeout=5m
    ```
+
+   Les fragments de configuration sont générés sous forme de `ConfigMap` dont le nom porte un hachage du contenu
+   (`litellm-config-<hash>`) : appliquer une configuration modifiée redémarre donc automatiquement le proxy.
 
 ### Vérification
 
@@ -206,7 +242,7 @@ modèle gouverné.
 1. Envoyez la même requête à chaque modèle. Seule la valeur de `model` change :
 
    ```bash
-   for m in granite-33-2b qwen25-05b granite-33-2b-maas qwen25-05b-maas; do
+   for m in $(curl -sS "${LITELLM_URL}/v1/models" -H "Authorization: Bearer ${LITELLM_KEY}" | jq -r '.data[].id'); do
      echo "--- ${m}"
      curl -sS -m 120 "${LITELLM_URL}/v1/chat/completions" \
        -H "Authorization: Bearer ${LITELLM_KEY}" -H "Content-Type: application/json" \
@@ -215,7 +251,8 @@ modèle gouverné.
    done
    ```
 
-   Ajoutez `gemma-4-26b-a4b` à la liste si vous avez déployé le modèle GPU. Les appels `-maas` passent par la
+   La boucle appelle chaque modèle configuré dans LiteLLM ; les modèles dont le back end n'est pas déployé
+   renvoient une erreur. Les appels `-maas` passent par la
    passerelle MaaS : ils sont donc décomptés de la limite de jetons de l'abonnement (100 jetons par minute dans le
    Module 5). Des appels répétés renvoient un `429` de MaaS, que LiteLLM transmet tel quel.
 
@@ -226,8 +263,9 @@ modèle gouverné.
 
 ## Exercice 5 : Portabilité des modèles avec le repli
 
-La configuration redirige les requêtes `granite-33-2b` vers `qwen25-05b` lorsque Granite échoue. Arrêtez Granite et
-observez un client inchangé continuer à fonctionner. Les deux modèles du Module 4 doivent être déployés.
+Les variantes Qwen (`manifests/07-litellm-qwen` et `-qwen-gemma`) redirigent les requêtes `granite-33-2b` vers
+`qwen25-05b` lorsque Granite échoue. Arrêtez Granite et observez un client inchangé continuer à fonctionner. Cet
+exercice nécessite les deux modèles du Module 4 et une variante Qwen appliquée.
 
 1. Arrêtez l'`InferenceService` Granite (l'action **Stop** du tableau de bord utilise la même annotation) :
 
@@ -268,7 +306,56 @@ observez un client inchangé continuer à fonctionner. Les deux modèles du Modu
 - Lorsque Granite est arrêté, les requêtes `granite-33-2b` renvoient `200` et reçoivent une réponse de `qwen25-05b`.
   Une fois Granite revenu et le refroidissement écoulé, elles reçoivent de nouveau une réponse de `granite-33-2b`.
 
+## Exercice 6 : Utiliser l'interface d'administration LiteLLM
+
+Une fois la base de données connectée, LiteLLM dispose d'une interface web pour gérer les modèles, les **clés virtuelles** et l'utilisation.
+Les clés virtuelles vous permettent d'attribuer à chaque application ou équipe sa propre clé, limitée à certains modèles et assortie d'une
+expiration ou d'un budget, sans partager la clé maître.
+
+1. Récupérez l'adresse de l'interface et les identifiants de connexion. Le nom d'utilisateur est `admin`, et le mot de passe est la
+   clé maître :
+
+   ```bash
+   echo "UI:       ${LITELLM_URL}/ui"
+   echo "Username: admin"
+   echo "Password: $(oc get secret litellm-secrets -n litellm -o jsonpath='{.data.LITELLM_MASTER_KEY}' | base64 -d)"
+   ```
+
+1. Ouvrez l'interface dans votre navigateur et connectez-vous. Parcourez la page **Models** (la liste de modèles de l'Exercice 3)
+   et la page **Logs**, qui enregistre les requêtes que vous avez envoyées dans les Exercices 4 et 5.
+
+1. Créez une clé virtuelle qui ne peut utiliser que `qwen25-05b` et qui expire dans une heure. Vous pouvez le faire sur la
+   page **Virtual Keys**, ou avec l'API :
+
+   ```bash
+   export APP_KEY=$(curl -sS -X POST "${LITELLM_URL}/key/generate" \
+     -H "Authorization: Bearer ${LITELLM_KEY}" -H "Content-Type: application/json" \
+     -d '{"key_alias":"demo-app","models":["qwen25-05b"],"duration":"1h"}' | jq -r .key)
+   for m in qwen25-05b granite-33-2b; do
+     echo -n "${m}: "
+     curl -sS -o /dev/null -w "%{http_code}\n" "${LITELLM_URL}/v1/chat/completions" \
+       -H "Authorization: Bearer ${APP_KEY}" -H "Content-Type: application/json" \
+       -d "{\"model\":\"${m}\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":5}"
+   done
+   ```
+
+   La clé fonctionne pour `qwen25-05b` (`200`) et est refusée pour `granite-33-2b` (`403`). Utilisez un modèle que vous avez
+   déployé : avec la variante par défaut, limitez plutôt la clé à `granite-33-2b`.
+
+1. Actualisez **Virtual Keys** dans l'interface : la clé `demo-app` apparaît avec sa restriction de modèle, son expiration
+   et les requêtes qu'elle a effectuées.
+
+### Vérification
+
+- Vous pouvez vous connecter à l'interface en tant qu'`admin`, et la clé virtuelle n'est acceptée que pour le modèle auquel elle
+  est limitée.
+
 ## Dépannage
+
+**La connexion à l'interface échoue avec `Not connected to DB!`.** LiteLLM ne parvient pas à joindre PostgreSQL. Vérifiez que le
+pod `litellm-db` est à l'état `Running` et que le `DATABASE_URL` du secret `litellm-db` correspond au mot de passe
+PostgreSQL, puis redémarrez LiteLLM : `oc rollout restart deploy/litellm -n litellm`. Le point de terminaison
+de disponibilité indique l'état de la base de données : `curl -s ${LITELLM_URL}/health/readiness | jq .db`.
 
 **Un modèle direct renvoie `401` ou `403`.** Le `RoleBinding` de ce modèle est manquant, ou le `Role` du modèle
 n'existe pas encore (déployez d'abord le modèle). Vérifiez :
@@ -289,10 +376,11 @@ l'Exercice 5). Utilisez `"stream": true` pour les réponses longues.
 
 **Ce que vous avez accompli :**
 
-- Déploiement de LiteLLM sur OpenShift Container Platform avec son propre ServiceAccount, sa clé maître et son bundle de CA
+- Déploiement de LiteLLM sur OpenShift Container Platform avec son propre ServiceAccount, sa clé maître, son bundle de CA et sa base de données PostgreSQL
 - Service des modèles auto-hébergés de l'atelier en direct et des modèles Models-as-a-Service via la passerelle MaaS,
   le tout depuis un point de terminaison unique compatible OpenAI
 - Maintien d'un client opérationnel pendant l'indisponibilité d'un modèle grâce au routage de repli et au refroidissement
+- Émission, depuis l'interface d'administration LiteLLM, d'une clé virtuelle limitée à un seul modèle
 
 **Points clés à retenir :**
 

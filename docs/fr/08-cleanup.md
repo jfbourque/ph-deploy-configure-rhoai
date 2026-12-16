@@ -40,10 +40,11 @@ oc delete project rhoai-deploy --ignore-not-found
 ## Supprimer la passerelle LiteLLM (facultatif, Module 7)
 
 ```bash
-oc delete -k manifests/07-litellm --ignore-not-found
+oc delete -k manifests/07-litellm-qwen-gemma --ignore-not-found
 ```
 
-Cette commande supprime le namespace `litellm` et les `RoleBindings` du projet de l'atelier. Les clés d'API
+Cette variante inclut tout le contenu des autres : elle convient donc quelle que soit celle que vous avez appliquée. Elle supprime le
+namespace `litellm` et les `RoleBindings` du projet de l'atelier. Les clés d'API
 MaaS créées pour LiteLLM expirent d'elles-mêmes au bout de 30 jours. Pour les révoquer dès maintenant :
 
 ```bash
@@ -98,7 +99,6 @@ charges de travail GPU. La suppression de la `ClusterPolicy` décharge le pilote
 
 ```bash
 oc delete -f manifests/00-gpu/validation/cuda-vectoradd.yaml --ignore-not-found
-oc delete -k manifests/00-gpu/hardware-profiles --ignore-not-found
 oc delete -k manifests/00-gpu/hardware-profiles --ignore-not-found
 oc delete -k manifests/00-gpu/clusterpolicy --ignore-not-found
 oc delete -k manifests/00-gpu/gpu-operator --ignore-not-found

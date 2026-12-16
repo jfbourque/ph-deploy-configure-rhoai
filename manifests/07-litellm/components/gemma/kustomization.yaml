@@ -1,0 +1,16 @@
+# LiteLLM component: Gemma 4 26B-A4B on GPU — the direct InferenceService entry
+# (manifests/04-vllm/gemma-4-26b-*) and the MaaS-governed LLMInferenceService entry
+# (manifests/05-maas/model-gemma), plus the RoleBinding for the InferenceService.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - rbac-gemma.yaml
+
+configMapGenerator:
+  - name: litellm-config
+    namespace: litellm
+    behavior: merge
+    files:
+      - 30-gemma.yaml
+      - 60-gemma-maas.yaml

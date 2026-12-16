@@ -40,10 +40,11 @@ oc delete project rhoai-deploy --ignore-not-found
 ## Remove the LiteLLM gateway (optional, Module 7)
 
 ```bash
-oc delete -k manifests/07-litellm --ignore-not-found
+oc delete -k manifests/07-litellm-qwen-gemma --ignore-not-found
 ```
 
-This removes the `litellm` namespace and the `RoleBindings` in the workshop project. The MaaS API
+This variant includes everything in the other ones, so it works whichever you applied. It removes the
+`litellm` namespace and the `RoleBindings` in the workshop project. The MaaS API
 keys created for LiteLLM expire on their own after 30 days. To revoke them now:
 
 ```bash
@@ -98,7 +99,6 @@ GPU workload. Deleting the `ClusterPolicy` unloads the NVIDIA driver from the no
 
 ```bash
 oc delete -f manifests/00-gpu/validation/cuda-vectoradd.yaml --ignore-not-found
-oc delete -k manifests/00-gpu/hardware-profiles --ignore-not-found
 oc delete -k manifests/00-gpu/hardware-profiles --ignore-not-found
 oc delete -k manifests/00-gpu/clusterpolicy --ignore-not-found
 oc delete -k manifests/00-gpu/gpu-operator --ignore-not-found

@@ -1,8 +1,15 @@
 # Module 7 (optional) — LiteLLM gateway in front of the workshop's models.
+# This base serves Granite only (granite-33-2b direct + granite-33-2b-maas). Optional models are
+# added with components, through these ready-made variants:
+#   manifests/07-litellm             Granite
+#   manifests/07-litellm-qwen        + Qwen (and the Granite -> Qwen fallback)
+#   manifests/07-litellm-gemma       + Gemma GPU (direct and through MaaS)
+#   manifests/07-litellm-qwen-gemma  + both
 # Render ${CLUSTER_DOMAIN} first:
 #   export CLUSTER_DOMAIN=$(oc get ingress.config cluster -o jsonpath='{.spec.domain}')
 #   oc kustomize manifests/07-litellm | envsubst '${CLUSTER_DOMAIN}' | oc apply -f -
-# The litellm-secrets Secret (master key + MaaS API keys) is created separately (Exercise 2).
+# The litellm-secrets (master key + MaaS API keys) and litellm-db (PostgreSQL credentials) Secrets
+# are created separately (Exercise 2).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
@@ -11,6 +18,16 @@ resources:
   - serviceaccount.yaml
   - rbac-models.yaml
   - ca-bundles.yaml
-  - configmap.yaml
   - deployment.yaml
   - service-route.yaml
+  - postgres.yaml
+
+# Config fragments; the init container concatenates them in file-name order. The generated
+# ConfigMap name carries a content hash, so any config change rolls the LiteLLM pod.
+configMapGenerator:
+  - name: litellm-config
+    namespace: litellm
+    files:
+      - config/10-granite.yaml
+      - config/40-granite-maas.yaml
+      - config/90-settings.yaml
