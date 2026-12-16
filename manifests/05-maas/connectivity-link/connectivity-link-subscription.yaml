@@ -6,7 +6,10 @@ metadata:
   name: rhcl-operator
   namespace: openshift-operators
 spec:
-  channel: stable
+  # stable-1.4 (RHCL 1.4.5) rather than `stable` (1.4.3): RHCL pins its Authorino operator
+  # dependency, so on clusters that already run authorino-operator 1.4.5 from `stable`, the
+  # `stable` RHCL channel fails with "constraints not satisfiable" (OLM cannot downgrade Authorino).
+  channel: stable-1.4
   installPlanApproval: Automatic
   name: rhcl-operator
   source: redhat-operators
