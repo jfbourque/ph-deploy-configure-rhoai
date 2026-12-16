@@ -439,23 +439,23 @@ instead of `registry.redhat.io`:
 
    Expected: the local catalog shows `READY` with a recent `LAST UPDATED`.
 
-   === Verify
+### Verify
 
-   - The RHOAI operator is installable from the local catalog (visible in OperatorHub), with no
-     external image pulls:
+- The RHOAI operator is installable from the local catalog (visible in OperatorHub), with no
+  external image pulls:
 
-     ```bash
-     oc get packagemanifest | grep rhods-operator
-     ```
+  ```bash
+  oc get packagemanifest | grep rhods-operator
+  ```
 
-     Expected: a line matching `rhods-operator` with its catalog source.
+  Expected: a line matching `rhods-operator` with its catalog source.
 
-     With the catalog serving images locally, the install steps are identical to the connected path.
+With the catalog serving images locally, the install steps are identical to the connected path.
 
-     == Exercise 6: Complete the DataScienceCluster offline
+## Exercise 6: Complete the DataScienceCluster offline
 
-     > [!IMPORTANT]
-     > **Do not run these commands in this lab** — RHOAI is already installed via the connected path (Module 1). This exercise documents what the disconnected install would look like on a production air-gapped cluster with a separate mirror registry.
+> [!IMPORTANT]
+> **Do not run these commands in this lab** — RHOAI is already installed via the connected path (Module 1). This exercise documents what the disconnected install would look like on a production air-gapped cluster with a separate mirror registry.
 
 1. Install the operator from the local catalog and create the DSC:
 
@@ -471,18 +471,18 @@ instead of `registry.redhat.io`:
 
    Expected: the CSV reaches `Succeeded` and the DSC condition becomes `Ready`.
 
-   === Verify
+### Verify
 
-   - The DSC reports a `Ready` phase with no external pulls:
+- The DSC reports a `Ready` phase with no external pulls:
 
-     ```bash
-     oc get datasciencecluster default-dsc -o jsonpath='{.status.phase}{"\n"}'
-     ```
+  ```bash
+  oc get datasciencecluster default-dsc -o jsonpath='{.status.phase}{"\n"}'
+  ```
 
-     Expected: `Succeeded`.
+  Expected: `Succeeded`.
 
-     > [!NOTE]
-     > If you completed Exercises 1–6 on a production disconnected cluster, you have reached the same "RHOAI Ready" state as Module 1. Exercise 7 describes a lighter-weight alternative for lab environments — skip it if the full oc-mirror path is what your production environment requires.
+> [!NOTE]
+> If you completed Exercises 1–6 on a production disconnected cluster, you have reached the same "RHOAI Ready" state as Module 1. Exercise 7 describes a lighter-weight alternative for lab environments — skip it if the full oc-mirror path is what your production environment requires.
 
 ## Exercise 7 (Alternative): Quay.io proxy pull-through cache
 
@@ -499,10 +499,10 @@ For lab environments, a Quay.io transparent proxy pull-through cache avoids a fu
 
    Expected: the `ImageDigestMirrorSet` reports `created`.
 
-   === Verify
+### Verify
 
-   - Pulling a RHOAI image resolves through the cache namespace on your Quay host (the first pull
-     populates the cache; subsequent pulls are served locally).
+- Pulling a RHOAI image resolves through the cache namespace on your Quay host (the first pull
+  populates the cache; subsequent pulls are served locally).
 
 ## Module summary
 

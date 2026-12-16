@@ -22,7 +22,7 @@ In this activity you will log into OpenShift Container Platform, open a terminal
 
    **Password:** %password%
 
-   == Log in from the terminal
+## Log in from the terminal
 
 1. Switch to the **Terminal** tab (or use the web terminal in the right panel).
 

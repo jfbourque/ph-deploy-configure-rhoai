@@ -144,6 +144,7 @@ class Converter:
             # ---- blank line
             if not stripped.strip():
                 in_item_text = False
+                attach = False
                 if out and out[-1] != "":
                     out.append("")
                 prev_blank = True
@@ -176,7 +177,7 @@ class Converter:
 
             # ---- heading
             hm = HEADING_RE.match(stripped)
-            if hm and not attach_now:
+            if hm:
                 end_list()
                 level = len(hm.group(1))
                 if out and out[-1] != "":

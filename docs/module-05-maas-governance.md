@@ -964,27 +964,27 @@ model is selectable there without any further changes.
 
    You should see the response in the playground. If you start to get a `429 Too Many Requests` error, you have exceeded the token rate limit.
 
-   === Verify
+### Verify
 
-   - The `DataScienceCluster` reports the backend ready:
+- The `DataScienceCluster` reports the backend ready:
 
-     ```bash
-     oc get datasciencecluster default-dsc \
-       -o jsonpath='{.status.conditions[?(@.type=="OGXReady")].status}{"\n"}'
-     ```
+  ```bash
+  oc get datasciencecluster default-dsc \
+    -o jsonpath='{.status.conditions[?(@.type=="OGXReady")].status}{"\n"}'
+  ```
 
-     > [!NOTE]
-     > If `OGXReady` is `False` and the DSC message mentions an immutable `spec.selector`, the OGX
-     > deployment was created by a previous RHOAI version with extra labels. Fix it with a one-time
-     > delete — the operator recreates it correctly:
-     >
-     > ```bash
-     > oc delete deployment ogx-k8s-operator-controller-manager -n redhat-ods-applications
-     > oc wait --for=condition=OGXReady datasciencecluster/default-dsc --timeout=3m
-     > ```
+  > [!NOTE]
+  > If `OGXReady` is `False` and the DSC message mentions an immutable `spec.selector`, the OGX
+  > deployment was created by a previous RHOAI version with extra labels. Fix it with a one-time
+  > delete — the operator recreates it correctly:
+  >
+  > ```bash
+  > oc delete deployment ogx-k8s-operator-controller-manager -n redhat-ods-applications
+  > oc wait --for=condition=OGXReady datasciencecluster/default-dsc --timeout=3m
+  > ```
 
-     This returns `True`.
-   - The `granite-33-2b` model appears as a selectable endpoint in the playground and returns a response.
+  This returns `True`.
+- The `granite-33-2b` model appears as a selectable endpoint in the playground and returns a response.
 
 ## Module summary
 

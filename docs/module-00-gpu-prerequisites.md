@@ -125,46 +125,46 @@ the `nfd-master` and `nfd-worker` daemons that label the nodes.
   Expected output looks like `ip-10-0-9-152.ec2.internal: feature.node.kubernetes.io/pci-0302_10de.present`.
   If no node shows a `10de` label, the cluster has no NVIDIA GPU and you can stop this module here.
 
-  == Exercise 3: Install the NVIDIA GPU Operator
+## Exercise 3: Install the NVIDIA GPU Operator
 
-  1. Inspect the subscription. Note that the channel is **pinned**:
+1. Inspect the subscription. Note that the channel is **pinned**:
 
-     ```bash
-     cat manifests/00-gpu/gpu-operator/subscription.yaml
-     ```
+   ```bash
+   cat manifests/00-gpu/gpu-operator/subscription.yaml
+   ```
 
-     ```yaml
-     apiVersion: operators.coreos.com/v1alpha1
-     kind: Subscription
-     metadata:
-       name: gpu-operator-certified
-       namespace: nvidia-gpu-operator
-     spec:
-       channel: v25.3                     # <1>
-       installPlanApproval: Automatic
-       name: gpu-operator-certified
-       source: certified-operators        # <2>
-       sourceNamespace: openshift-marketplace
-     ```
-     - `<1>` Each `vXX.Y` channel is one GPU Operator release line, and each line ships a specific NVIDIA driver branch (`v25.3` uses driver 580.x, which supports both CUDA 12 and CUDA 13 images). Changing the channel later upgrades the operator **and the driver**. See [Troubleshooting](#troubleshooting) before you do.
-     - `<2>` The GPU Operator is published by NVIDIA in the certified-operators catalog.
+   ```yaml
+   apiVersion: operators.coreos.com/v1alpha1
+   kind: Subscription
+   metadata:
+     name: gpu-operator-certified
+     namespace: nvidia-gpu-operator
+   spec:
+     channel: v25.3                     # <1>
+     installPlanApproval: Automatic
+     name: gpu-operator-certified
+     source: certified-operators        # <2>
+     sourceNamespace: openshift-marketplace
+   ```
+   - `<1>` Each `vXX.Y` channel is one GPU Operator release line, and each line ships a specific NVIDIA driver branch (`v25.3` uses driver 580.x, which supports both CUDA 12 and CUDA 13 images). Changing the channel later upgrades the operator **and the driver**. See [Troubleshooting](#troubleshooting) before you do.
+   - `<2>` The GPU Operator is published by NVIDIA in the certified-operators catalog.
 
-  1. Apply the namespace, operator group, and subscription (the same single-`OperatorGroup` rule
-     applies):
+1. Apply the namespace, operator group, and subscription (the same single-`OperatorGroup` rule
+   applies):
 
-     ```bash
-     oc apply -k manifests/00-gpu/gpu-operator
-     ```
+   ```bash
+   oc apply -k manifests/00-gpu/gpu-operator
+   ```
 
-  1. Wait for the operator CSV:
+1. Wait for the operator CSV:
 
-     ```bash
-     oc wait --for=jsonpath='{.status.state}'=AtLatestKnown \
-       subscription/gpu-operator-certified -n nvidia-gpu-operator --timeout=5m
-     oc wait --for=jsonpath='{.status.phase}'=Succeeded \
-       csv/$(oc get subscription gpu-operator-certified -n nvidia-gpu-operator -o jsonpath='{.status.currentCSV}') \
-       -n nvidia-gpu-operator --timeout=10m
-     ```
+   ```bash
+   oc wait --for=jsonpath='{.status.state}'=AtLatestKnown \
+     subscription/gpu-operator-certified -n nvidia-gpu-operator --timeout=5m
+   oc wait --for=jsonpath='{.status.phase}'=Succeeded \
+     csv/$(oc get subscription gpu-operator-certified -n nvidia-gpu-operator -o jsonpath='{.status.currentCSV}') \
+     -n nvidia-gpu-operator --timeout=10m
+   ```
 
 ### Verify
 

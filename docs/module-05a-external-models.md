@@ -226,28 +226,28 @@ keys — a dummy value is sufficient:
 
    Expected last log line: `LLM Katan ready on 0.0.0.0:8443` or `GET /health HTTP/1.1 200 OK`
 
-   === Verify
+### Verify
 
-   - The simulator pod is `Running` and all five `ExternalModel` CRs are `Ready`:
+- The simulator pod is `Running` and all five `ExternalModel` CRs are `Ready`:
 
-     ```bash
-     oc get pod -n llm-katan
-     oc get externalmodel -n llm-katan
-     oc get maasmodelref -n llm-katan
-     ```
-   - The models appear in the catalog:
+  ```bash
+  oc get pod -n llm-katan
+  oc get externalmodel -n llm-katan
+  oc get maasmodelref -n llm-katan
+  ```
+- The models appear in the catalog:
 
-     ```bash
-     export CLUSTER_DOMAIN=$(oc get ingresses.config.openshift.io cluster -o jsonpath='{.spec.domain}')
-     export HOST="https://maas.${CLUSTER_DOMAIN}"
-     curl -sSk "${HOST}/maas-api/v1/models" \
-       -H "Authorization: Bearer $(oc whoami -t)" | jq '[.data[].id]'
-     ```
+  ```bash
+  export CLUSTER_DOMAIN=$(oc get ingresses.config.openshift.io cluster -o jsonpath='{.spec.domain}')
+  export HOST="https://maas.${CLUSTER_DOMAIN}"
+  curl -sSk "${HOST}/maas-api/v1/models" \
+    -H "Authorization: Bearer $(oc whoami -t)" | jq '[.data[].id]'
+  ```
 
-     You should see `sim-openai`, `sim-anthropic`, `sim-azure-openai`, `sim-bedrock`, and
-     `sim-vertex-openai` listed. In RHOAI dashboard you should see the models in the **AI asset endpoints** tab.
+  You should see `sim-openai`, `sim-anthropic`, `sim-azure-openai`, `sim-bedrock`, and
+  `sim-vertex-openai` listed. In RHOAI dashboard you should see the models in the **AI asset endpoints** tab.
 
-     ![MaaS External Models](../content/modules/ROOT/assets/images/22-maas-llm-katan-models.png)
+  ![MaaS External Models](../content/modules/ROOT/assets/images/22-maas-llm-katan-models.png)
 
 ## Exercise 2: Mint an API key and call each provider
 
