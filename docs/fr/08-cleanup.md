@@ -35,6 +35,25 @@ ne reste rien — la suppression est idempotente et peut être relancée sans ri
 oc delete project rhoai-deploy --ignore-not-found
 ```
 
+## Supprimer la passerelle LiteLLM (facultatif, Module 7)
+
+```bash
+oc delete -k manifests/07-litellm --ignore-not-found
+```
+
+Cette commande supprime le namespace `litellm` et les `RoleBindings` du projet de l'atelier. Les clés d'API
+MaaS créées pour LiteLLM expirent d'elles-mêmes au bout de 30 jours. Pour les révoquer dès maintenant :
+
+```bash
+export HOST="https://maas.$(oc get ingress.config cluster -o jsonpath='{.spec.domain}')"
+for id in $(curl -sSk -X POST "${HOST}/maas-api/v1/api-keys/search" \
+    -H "Authorization: Bearer $(oc whoami -t)" -H "Content-Type: application/json" -d '{}' \
+    | jq -r '.data[] | select(.status=="active" and (.name | startswith("litellm-"))) | .id'); do
+  curl -sSk -X DELETE "${HOST}/maas-api/v1/api-keys/${id}" \
+    -H "Authorization: Bearer $(oc whoami -t)" | jq -r '"revoked \(.name)"'
+done
+```
+
 ## Supprimer les composants complémentaires de la plateforme (facultatif)
 
 > [!WARNING]

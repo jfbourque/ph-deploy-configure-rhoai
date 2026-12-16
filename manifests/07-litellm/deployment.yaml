@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: litellm
+  labels:
+    app: litellm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: litellm
+  template:
+    metadata:
+      labels:
+        app: litellm
+      annotations:
+        # Restart the proxy when the configuration changes (bump on edit, or use `oc rollout restart`).
+        litellm.workshop/config-version: "4"
+    spec:
+      serviceAccountName: litellm
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Build one CA bundle: cluster trust bundle (public/proxy CAs) + OpenShift service CA.
+        - name: ca-bundle
+          image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+          command: ["sh", "-c", "cat /trusted/ca-bundle.crt /service-ca/service-ca.crt > /certs/ca-bundle.crt"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: trusted-ca, mountPath: /trusted, readOnly: true }
+            - { name: service-ca, mountPath: /service-ca, readOnly: true }
+            - { name: certs, mountPath: /certs }
+      containers:
+        - name: litellm
+          # LiteLLM proxy (community image, upstream "main-stable" channel), pinned by digest.
+          image: docker.litellm.ai/berriai/litellm@sha256:b40741346eeca2810d7389a096455d2148a29a1e0b79fc227b2323509f599ba9
+          args: ["--config", "/app/proxy_server_config.yaml", "--port", "4000"]
+          ports:
+            - { name: http, containerPort: 4000 }
+          env:
+            - name: LOCAL_MODEL_TOKEN
+              valueFrom:
+                secretKeyRef: { name: litellm-model-token, key: token }
+            # Python/httpx trust store -> the combined bundle from the init container.
+            - { name: SSL_CERT_FILE, value: /certs/ca-bundle.crt }
+            - { name: REQUESTS_CA_BUNDLE, value: /certs/ca-bundle.crt }
+          envFrom:
+            # LITELLM_MASTER_KEY, MAAS_API_KEY, MAAS_QWEN_API_KEY (created in Module 7, Exercise 2).
+            - secretRef: { name: litellm-secrets }
+          readinessProbe:
+            httpGet: { path: /health/readiness, port: 4000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health/liveliness, port: 4000 }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 5
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { cpu: "2", memory: 2Gi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: config, mountPath: /app/proxy_server_config.yaml, subPath: config.yaml, readOnly: true }
+            - { name: certs, mountPath: /certs, readOnly: true }
+      volumes:
+        - { name: config, configMap: { name: litellm-config } }
+        - { name: trusted-ca, configMap: { name: litellm-trusted-ca, items: [{ key: ca-bundle.crt, path: ca-bundle.crt }] } }
+        - { name: service-ca, configMap: { name: litellm-service-ca, items: [{ key: service-ca.crt, path: service-ca.crt }] } }
+        - { name: certs, emptyDir: {} }

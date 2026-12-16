@@ -39,6 +39,27 @@ nothing remains — the teardown is idempotent and safe to re-run.
 oc delete project {project_name} --ignore-not-found
 ----
 
+== Remove the LiteLLM gateway (optional, Module 7)
+
+[source,bash,role="execute"]
+----
+oc delete -k manifests/07-litellm --ignore-not-found
+----
+
+This removes the `litellm` namespace and the `RoleBindings` in the workshop project. The MaaS API
+keys created for LiteLLM expire on their own after 30 days. To revoke them now:
+
+[source,bash,role="execute"]
+----
+export HOST="https://maas.$(oc get ingress.config cluster -o jsonpath='{.spec.domain}')"
+for id in $(curl -sSk -X POST "${HOST}/maas-api/v1/api-keys/search" \
+    -H "Authorization: Bearer $(oc whoami -t)" -H "Content-Type: application/json" -d '{}' \
+    | jq -r '.data[] | select(.status=="active" and (.name | startswith("litellm-"))) | .id'); do
+  curl -sSk -X DELETE "${HOST}/maas-api/v1/api-keys/${id}" \
+    -H "Authorization: Bearer $(oc whoami -t)" | jq -r '"revoked \(.name)"'
+done
+----
+
 == Remove platform add-ons (optional)
 
 [WARNING]

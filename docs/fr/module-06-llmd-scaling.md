@@ -530,4 +530,4 @@ Passez à la [Conclusion](07-conclusion.md) pour un récapitulatif de la platefo
 
 ---
 
-[← Module 5a : Modèles externes](module-05a-external-models.md) | [Sommaire](README.md) | [Conclusion →](07-conclusion.md)
+[← Module 5a : Modèles externes](module-05a-external-models.md) | [Sommaire](README.md) | [Module 7 : Passerelle LiteLLM (facultatif) →](module-07-litellm-gateway.md)

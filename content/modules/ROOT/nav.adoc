@@ -8,5 +8,6 @@
 * xref:module-05-maas-governance.adoc[Module 5: MaaS Governance]
 * xref:module-05a-external-models.adoc[Module 5a: External Models]
 * xref:module-06-llmd-scaling.adoc[Module 6: Scaling llm-d]
+* xref:module-07-litellm-gateway.adoc[Module 7: LiteLLM Gateway (Optional)]
 * xref:07-conclusion.adoc[Conclusion]
 * xref:08-cleanup.adoc[Cleanup]

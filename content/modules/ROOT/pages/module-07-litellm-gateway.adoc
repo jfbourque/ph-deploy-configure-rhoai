@@ -1,0 +1,348 @@
+= Module 7: LiteLLM Gateway (Optional)
+:navtitle: Module 7: LiteLLM Gateway
+:toc: macro
+:toclevels: 1
+:icons: font
+
+In Module 5 you governed model access with {maas}, the inference gateway built into {rhoai-short}.
+Some teams also run *LiteLLM*, an open source, OpenAI-compatible proxy. LiteLLM gives applications
+one endpoint and one API for many back ends: self-hosted vLLM models, external providers such as
+OpenAI or Gemini, and other gateways. Applications choose a model by name and never call a provider
+API directly. That is *model portability*: you can switch or combine back ends without changing
+application code.
+
+In this optional module you deploy LiteLLM on {ocp} in front of the models you already served in
+this workshop, and you use its fallback routing to keep an application working when a model goes
+down.
+
+== How LiteLLM fits with {maas}
+
+The two gateways solve different problems and can be combined:
+
+[cols="1,2,2",options="header"]
+|===
+| | {maas} (Module 5) | LiteLLM (this module)
+
+| Role
+| Governance: subscriptions, self-service API keys, token rate limits, usage telemetry
+| Portability: one OpenAI-compatible API across many back ends, with fallbacks and load balancing
+
+| Back ends
+| `LLMInferenceService` and `ExternalModel` resources on the cluster
+| Any OpenAI-compatible endpoint, plus 100+ provider APIs
+
+| Support
+| Part of {rhoai} (Technology Preview)
+| Community project, not supported by Red Hat
+|===
+
+In this module, LiteLLM serves the workshop models in two ways:
+
+* *Directly*: LiteLLM calls the token-protected `InferenceService` endpoints from Module 4 (and the
+  GPU model from Module 0, if you deployed it) inside the cluster.
+* *Through {maas}*: LiteLLM calls the Module 5 models through the MaaS gateway with a MaaS API key.
+  Subscriptions, rate limits, and telemetry still apply behind LiteLLM.
+
+[cols="2,2,3",options="header"]
+|===
+| LiteLLM model name | Back end | Route
+
+| `granite-33-2b` | Module 4 `InferenceService` (CPU, default model) | Direct, ServiceAccount token
+| `qwen25-05b` | Module 4 `InferenceService` (CPU, alternative model) | Direct, ServiceAccount token
+| `gemma-4-26b-a4b` | GPU `InferenceService` (Module 0 / GPU overlay) | Direct, ServiceAccount token
+| `granite-33-2b-maas` | Module 5 `LLMInferenceService` | MaaS gateway, MaaS API key
+| `qwen25-05b-maas` | Module 5 `LLMInferenceService` (alternative model) | MaaS gateway, MaaS API key
+|===
+
+You only need the models you actually deployed. LiteLLM starts anyway; calling a model whose back end
+is missing returns an error.
+
+== Prerequisites
+
+* At least one Module 4 model is `Ready` (`granite-33-2b` or `qwen25-05b`)
+* Optional: Module 5 completed, for the governed `-maas` entries
+* Outbound access to `docker.litellm.ai` to pull the LiteLLM image (mirror it on a disconnected
+  cluster)
+
+== Learning objectives
+
+By the end of this module you will be able to:
+
+* Explain when to use LiteLLM alongside {maas}
+* Give a gateway's ServiceAccount access to token-protected `InferenceService` endpoints
+* Deploy LiteLLM on {ocp} with a model list that spans direct and governed back ends
+* Call several models through one OpenAI-compatible endpoint
+* Configure fallback routing so applications survive a model outage
+
+== Exercise 1: Give LiteLLM access to the models
+
+The Module 4 models require a bearer token that is allowed to `get` the `InferenceService`
+(`kube-rbac-proxy` checks it on every request). LiteLLM gets its own ServiceAccount, a long-lived
+token, and a `RoleBinding` to each model's existing `Role`.
+
+. Inspect the identity and permission manifests:
++
+[source,bash,role="execute"]
+----
+cat manifests/07-litellm/serviceaccount.yaml manifests/07-litellm/rbac-models.yaml
+----
++
+[source,yaml]
+----
+apiVersion: v1
+kind: Secret
+metadata:
+  name: litellm-model-token
+  namespace: litellm
+  annotations:
+    kubernetes.io/service-account.name: litellm   # <1>
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: litellm-granite-33-2b
+  namespace: rhoai-deploy                          # <2>
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: granite-33-2b-inference-get                # <3>
+subjects:
+  - kind: ServiceAccount
+    name: litellm
+    namespace: litellm
+----
+<1> The token controller fills this Secret with a long-lived token for the `litellm` ServiceAccount.
+<2> The binding lives in the workshop project, next to the models.
+<3> The `Role` that Module 4 created: `get` on exactly this `InferenceService`. The other bindings
+    cover `qwen25-05b` and `gemma-4-26b-a4b`.
+
+. Create the namespace (the rest of the manifests are applied in Exercise 3):
++
+[source,bash,role="execute"]
+----
+oc apply -f manifests/07-litellm/namespace.yaml
+----
+
+== Exercise 2: Create the LiteLLM secrets
+
+LiteLLM needs a *master key*, which clients send to authenticate, and one MaaS API key per
+governed model.
+
+. Create the secret. MaaS API keys last at most 90 days; this example uses 30 days (`720h`):
++
+[source,bash,role="execute"]
+----
+export CLUSTER_DOMAIN=$(oc get ingress.config cluster -o jsonpath='{.spec.domain}')
+export HOST="https://maas.${CLUSTER_DOMAIN}"
+maas_key() {
+  curl -sSk -X POST "${HOST}/maas-api/v1/api-keys" \
+    -H "Authorization: Bearer $(oc whoami -t)" -H "Content-Type: application/json" \
+    -d "{\"name\":\"litellm-$1\",\"expiresIn\":\"720h\",\"subscription\":\"$1\"}" | jq -r '.key // empty'
+}
+oc create secret generic litellm-secrets -n litellm \
+  --from-literal=LITELLM_MASTER_KEY="sk-litellm-$(openssl rand -hex 16)" \
+  --from-literal=MAAS_API_KEY="$(maas_key granite-33-2b-demo)" \
+  --from-literal=MAAS_QWEN_API_KEY="$(maas_key qwen25-05b-demo)"
+----
++
+NOTE: If you skipped Module 5, or deployed only one of the two models there, the corresponding key is
+empty. The direct entries still work.
+
+=== Verify
+
+* The secret has three keys:
++
+[source,bash,role="execute"]
+----
+oc get secret litellm-secrets -n litellm -o jsonpath='{.data}' | jq 'keys'
+----
+
+== Exercise 3: Configure and deploy LiteLLM
+
+. Review the model list:
++
+[source,bash,role="execute"]
+----
+cat manifests/07-litellm/configmap.yaml
+----
++
+[source,yaml]
+----
+model_list:
+  - model_name: granite-33-2b                                  # <1>
+    litellm_params:
+      model: openai/granite-33-2b                              # <2>
+      api_base: https://granite-33-2b-predictor.rhoai-deploy.svc.cluster.local:8443/v1  # <3>
+      api_key: os.environ/LOCAL_MODEL_TOKEN                    # <4>
+  - model_name: granite-33-2b-maas
+    litellm_params:
+      model: openai/granite-33-2b
+      api_base: https://maas.${CLUSTER_DOMAIN}/rhoai-deploy/granite-33-2b-maas/v1  # <5>
+      api_key: os.environ/MAAS_API_KEY
+router_settings:
+  fallbacks:
+    - granite-33-2b: ["qwen25-05b"]                            # <6>
+  num_retries: 0
+  timeout: 45
+  allowed_fails: 0
+  cooldown_time: 60
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY                    # <7>
+----
+<1> The name clients use in the `model` field.
+<2> `openai/` tells LiteLLM the back end speaks the OpenAI API (vLLM does). After the slash comes
+    the served model name, which is the `InferenceService` name.
+<3> The in-cluster `kube-rbac-proxy` endpoint (`.status.address.url` of the `InferenceService`). It
+    uses an OpenShift service-CA certificate.
+<4> The ServiceAccount token from Exercise 1, injected as an environment variable.
+<5> Path-based MaaS routing. `${CLUSTER_DOMAIN}` is filled in with `envsubst` when you apply.
+<6> Model portability: if `granite-33-2b` fails, LiteLLM answers from `qwen25-05b` (Exercise 5).
+<7> Every client request must carry this key.
+
+. Deploy LiteLLM. The Deployment's init container builds one CA bundle from the cluster trust bundle
+  (public CAs, for the MaaS hostname) and the OpenShift service CA (for the `InferenceService`
+  endpoints):
++
+[source,bash,role="execute"]
+----
+export CLUSTER_DOMAIN=$(oc get ingress.config cluster -o jsonpath='{.spec.domain}')
+oc kustomize manifests/07-litellm | envsubst '${CLUSTER_DOMAIN}' | oc apply -f -
+oc rollout status deploy/litellm -n litellm --timeout=5m
+----
+
+=== Verify
+
+* The pod is `Running`, and the Route answers `401` without a key:
++
+[source,bash,role="execute"]
+----
+oc get pods -n litellm
+export LITELLM_URL="https://$(oc get route litellm -n litellm -o jsonpath='{.spec.host}')"
+curl -sS -o /dev/null -w "%{http_code}\n" "${LITELLM_URL}/v1/models"
+----
+
+== Exercise 4: Call the models through one endpoint
+
+. List the models LiteLLM serves:
++
+[source,bash,role="execute"]
+----
+export LITELLM_KEY=$(oc get secret litellm-secrets -n litellm -o jsonpath='{.data.LITELLM_MASTER_KEY}' | base64 -d)
+curl -sS "${LITELLM_URL}/v1/models" -H "Authorization: Bearer ${LITELLM_KEY}" | jq -r '.data[].id'
+----
+
+. Send the same request to each model. Only the `model` value changes:
++
+[source,bash,role="execute"]
+----
+for m in granite-33-2b qwen25-05b granite-33-2b-maas qwen25-05b-maas; do
+  echo "--- ${m}"
+  curl -sS -m 120 "${LITELLM_URL}/v1/chat/completions" \
+    -H "Authorization: Bearer ${LITELLM_KEY}" -H "Content-Type: application/json" \
+    -d "{\"model\":\"${m}\",\"messages\":[{\"role\":\"user\",\"content\":\"In one sentence, what is OpenShift?\"}],\"max_tokens\":40}" \
+    | jq -r '.choices[0].message.content // .error.message'
+done
+----
++
+Add `gemma-4-26b-a4b` to the list if you deployed the GPU model. The `-maas` calls go through the
+MaaS gateway, so they count against the subscription's token limit (100 tokens per minute in
+Module 5): repeated calls return `429` from MaaS, passed through by LiteLLM.
+
+=== Verify
+
+* Every deployed model answers through `${LITELLM_URL}`, and the response's `model` field names the
+  model that served it.
+
+== Exercise 5: Model portability with fallbacks
+
+The configuration sends `granite-33-2b` requests to `qwen25-05b` when Granite fails. Stop Granite and
+watch an unchanged client keep working. This needs both Module 4 models deployed.
+
+. Stop the Granite `InferenceService` (the dashboard's *Stop* action uses the same annotation):
++
+[source,bash,role="execute",subs="attributes"]
+----
+oc annotate inferenceservice granite-33-2b -n {project_name} serving.kserve.io/stop=true --overwrite
+oc wait --for=delete pod -l serving.kserve.io/inferenceservice=granite-33-2b -n {project_name} --timeout=3m
+----
+
+. Call `granite-33-2b` two times, and look at which model answered:
++
+[source,bash,role="execute"]
+----
+for i in 1 2; do
+  curl -sS -m 120 -o /tmp/r.json -w "HTTP %{http_code} in %{time_total}s, " "${LITELLM_URL}/v1/chat/completions" \
+    -H "Authorization: Bearer ${LITELLM_KEY}" -H "Content-Type: application/json" \
+    -d '{"model":"granite-33-2b","messages":[{"role":"user","content":"Say hello in five words."}],"max_tokens":20}'
+  jq -r '"answered by: \(.model)"' /tmp/r.json
+done
+----
++
+Both calls succeed and are answered by `qwen25-05b`. The first can take up to about 45 seconds:
+LiteLLM waits for its per-attempt `timeout` on the connection it still holds to the old Granite pod,
+then falls back. After that failure, Granite is in *cooldown* for 60 seconds, so the second call goes
+straight to Qwen in a second or two.
+
+. Start Granite again. Once the cooldown has passed, `granite-33-2b` requests are served by Granite
+  again:
++
+[source,bash,role="execute",subs="attributes"]
+----
+oc annotate inferenceservice granite-33-2b -n {project_name} serving.kserve.io/stop-
+oc wait inferenceservice/granite-33-2b -n {project_name} --for=condition=Ready --timeout=10m
+----
+
+IMPORTANT: On AWS and other clouds, the load balancer in front of the OpenShift router drops
+connections that send no data for 60 seconds, whatever the Route's timeout annotation says. That is
+why the configuration uses `num_retries: 0` and a 45-second `timeout`, so that timeout plus fallback
+stays under 60 seconds. For long answers, ask for a streamed response (`"stream": true`); the first
+tokens then keep the connection alive.
+
+=== Verify
+
+* With Granite stopped, `granite-33-2b` requests return `200` and are answered by `qwen25-05b`.
+  After Granite is back and the cooldown has passed, they are answered by `granite-33-2b` again.
+
+== Troubleshooting
+
+*A direct model returns `401` or `403`.* The `RoleBinding` for that model is missing, or the model's
+`Role` does not exist yet (deploy the model first). Check:
+`oc get rolebinding -n rhoai-deploy | grep litellm`.
+
+*`SSL: CERTIFICATE_VERIFY_FAILED`.* The CA bundle is incomplete. Check that both ConfigMaps are filled
+in (`oc get cm litellm-service-ca litellm-trusted-ca -n litellm -o yaml`), then restart the pod. If
+your MaaS gateway uses a private CA, add that CA to the cluster trust bundle
+(`proxy/cluster` `trustedCA`).
+
+*A `-maas` model returns `401`.* The MaaS API key is empty or expired (keys last at most 90 days).
+Create a new key, update `litellm-secrets`, and run `oc rollout restart deploy/litellm -n litellm`.
+
+*The connection drops after about 60 seconds.* This is the cloud load balancer's idle timeout (see
+Exercise 5). Use `"stream": true` for long answers.
+
+== Module summary
+
+**What you accomplished:**
+
+* Deployed LiteLLM on {ocp} with its own ServiceAccount, master key, and CA bundle
+* Served the workshop's self-hosted models directly and the {maas} models through the MaaS gateway,
+  all from one OpenAI-compatible endpoint
+* Kept a client working through a model outage with fallback routing and cooldowns
+
+**Key takeaways:**
+
+* LiteLLM adds portability (one API, many back ends, fallbacks); {maas} adds governance
+  (subscriptions, keys, token limits). Placing LiteLLM in front of {maas} keeps both.
+* Token-protected `InferenceService` endpoints need a ServiceAccount token with `get` on the
+  `InferenceService`, plus trust in the OpenShift service CA.
+* Size gateway timeouts for the whole path, including the cloud load balancer's idle timeout.
+
+**Next steps:**
+
+Continue to the xref:07-conclusion.adoc[Conclusion].
+
+== References
+
+* Red Hat Developer: https://developers.redhat.com/articles/2026/05/25/route-external-and-local-llms-models-as-a-service[Route external and local LLMs with Models-as-a-Service]
+* LiteLLM documentation: https://docs.litellm.ai/docs/proxy/configs[Proxy configuration] and https://docs.litellm.ai/docs/proxy/reliability[Fallbacks, retries, timeouts and cooldowns]

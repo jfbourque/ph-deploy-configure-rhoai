@@ -27,8 +27,9 @@ Les manifestes utilisés dans les exercices se trouvent dans [`manifests/`](../.
 8. [Module 5 : Gouvernance MaaS](module-05-maas-governance.md)
 9. [Module 5a : Modèles externes](module-05a-external-models.md)
 10. [Module 6 : Mise à l'échelle avec llm-d](module-06-llmd-scaling.md)
-11. [Conclusion](07-conclusion.md)
-12. [Nettoyage](08-cleanup.md)
+11. [Module 7 : Passerelle LiteLLM (facultatif)](module-07-litellm-gateway.md)
+12. [Conclusion](07-conclusion.md)
+13. [Nettoyage](08-cleanup.md)
 
 ## Maintenir la traduction
 

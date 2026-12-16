@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm
+  namespace: litellm
+  labels:
+    app: litellm
+spec:
+  selector:
+    app: litellm
+  ports:
+    - { name: http, port: 4000, targetPort: 4000 }
+---
+# Edge-terminated Route; every request must carry the LiteLLM master key (or a virtual key).
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: litellm
+  namespace: litellm
+  annotations:
+    # CPU models can take tens of seconds for long answers (default router timeout is 30s).
+    haproxy.router.openshift.io/timeout: 180s
+spec:
+  to:
+    kind: Service
+    name: litellm
+  port:
+    targetPort: http
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect

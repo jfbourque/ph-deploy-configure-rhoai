@@ -15,6 +15,7 @@ after each. Paths are referenced from the AsciiDoc pages and are relative to the
 | Alternative CPU model (Qwen2.5-0.5B) for Modules 5 & 6 | `05-maas/{model,subscription}-qwen`, `06-llmd/{service,maas-subscription,autoscaling-keda}-qwen` | Modules 5 & 6 (optional) |
 | MaaS (postgres, RHCL, connectivity-link, gateway, serving-operators, uwm, observability-operators, observability-datasource, enable, model, subscription, telemetry) | `05-maas/` | Module 5 (TP) |
 | llm-d + KEDA/WVA (operators, service, maas-subscription, autoscaling-keda, autoscaling) | `06-llmd/` | Module 6 (TP) |
+| LiteLLM gateway (optional): namespace, ServiceAccount + model RoleBindings, CA bundles, config, Deployment, Route | `07-litellm/` | Module 7 |
 
 ## Placeholders to fill
 

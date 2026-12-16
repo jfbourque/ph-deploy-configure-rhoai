@@ -17,6 +17,7 @@ Au fil de sept modules, vous allez :
 - **Gouverner l'accès avec Models-as-a-Service** — abonnements, clés d'API et limitation du débit de jetons
 - **Mettre à l'échelle avec l'inférence distribuée** grâce à llm-d et au Workload Variant Autoscaler
 - **Observer** les métriques du moteur vLLM et la télémétrie de consommation de jetons MaaS
+- **(Facultatif) Ajouter une passerelle LiteLLM** devant les modèles de l'atelier, pour la portabilité des modèles et le routage de repli (Module 7)
 
 ## Comprendre et parcourir l'interface de l'atelier
 

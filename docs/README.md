@@ -22,5 +22,6 @@ Manifests referenced by the exercises are in [`manifests/`](../manifests).
 8. [Module 5: MaaS Governance](module-05-maas-governance.md)
 9. [Module 5a: External Models](module-05a-external-models.md)
 10. [Module 6: Scaling llm-d](module-06-llmd-scaling.md)
-11. [Conclusion](07-conclusion.md)
-12. [Cleanup](08-cleanup.md)
+11. [Module 7: LiteLLM Gateway (Optional)](module-07-litellm-gateway.md)
+12. [Conclusion](07-conclusion.md)
+13. [Cleanup](08-cleanup.md)

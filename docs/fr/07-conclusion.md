@@ -18,6 +18,7 @@ Félicitations — vous avez déployé, configuré, servi, gouverné, mis à l'�
   limitation du débit de jetons ; vous avez activé User Workload Monitoring et consulté les métriques du moteur vLLM ainsi que la télémétrie
   de jetons MaaS par abonnement.
 - **Module 6 — Mise à l'échelle avec llm-d + KEDA** (Tech Preview) : vous avez mis à l'échelle l'inférence distribuée en fonction de la profondeur de la file d'attente vLLM avec KEDA (parcours CPU), corrélé l'événement de mise à l'échelle avec les métriques qui l'ont déclenché, et étudié le Workload Variant Autoscaler comme alternative équivalente pour le parcours GPU.
+- **Module 7 — Passerelle LiteLLM** (facultatif) : vous avez placé un proxy LiteLLM compatible OpenAI devant les modèles auto-hébergés et les modèles gouvernés par MaaS, et maintenu un client fonctionnel pendant une panne de modèle grâce au routage de repli.
 
 ## Pour aller plus loin
 
@@ -35,4 +36,4 @@ du lab.
 
 ---
 
-[← Module 6 : Mise à l'échelle avec llm-d](module-06-llmd-scaling.md) | [Sommaire](README.md) | [Nettoyage →](08-cleanup.md)
+[← Module 7 : Passerelle LiteLLM (facultatif)](module-07-litellm-gateway.md) | [Sommaire](README.md) | [Nettoyage →](08-cleanup.md)

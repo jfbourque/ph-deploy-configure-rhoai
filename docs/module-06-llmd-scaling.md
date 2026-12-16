@@ -530,4 +530,4 @@ Proceed to [Conclusion](07-conclusion.md) for a recap of the full platform you'v
 
 ---
 
-[← Module 5a: External Models](module-05a-external-models.md) | [Index](README.md) | [Conclusion →](07-conclusion.md)
+[← Module 5a: External Models](module-05a-external-models.md) | [Index](README.md) | [Module 7: LiteLLM Gateway (Optional) →](module-07-litellm-gateway.md)

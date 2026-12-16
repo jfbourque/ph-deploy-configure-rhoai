@@ -18,6 +18,7 @@ Congratulations — you have deployed, configured, served, governed, scaled, and
   token rate limiting; enabled User Workload Monitoring and viewed vLLM engine metrics and MaaS
   per-subscription token telemetry.
 - **Module 6 — Scaling llm-d + KEDA** (Tech Preview): Scaled distributed inference on vLLM queue depth with KEDA (CPU path), correlated the scale event with the metrics that drove it, and reviewed the Workload Variant Autoscaler as the equivalent GPU-path alternative.
+- **Module 7 — LiteLLM gateway** (optional): Put an OpenAI-compatible LiteLLM proxy in front of the self-hosted and MaaS-governed models, and kept a client working through a model outage with fallback routing.
 
 ## Where to go next
 
@@ -35,4 +36,4 @@ resources.
 
 ---
 
-[← Module 6: Scaling llm-d](module-06-llmd-scaling.md) | [Index](README.md) | [Cleanup →](08-cleanup.md)
+[← Module 7: LiteLLM Gateway (Optional)](module-07-litellm-gateway.md) | [Index](README.md) | [Cleanup →](08-cleanup.md)

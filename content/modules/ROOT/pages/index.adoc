@@ -15,6 +15,7 @@ Across seven modules you will:
 * *Govern access with {maas}* — subscriptions, API keys, and token rate limiting
 * *Scale with distributed inference* using llm-d and the Workload Variant Autoscaler
 * *Observe* vLLM engine metrics and MaaS token-usage telemetry
+* *(Optional) Add a LiteLLM gateway* in front of the workshop models for model portability and fallback routing (Module 7)
 
 == Understanding and navigating the workshop UI
 
