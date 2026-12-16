@@ -20,6 +20,8 @@ oc delete -k manifests/06-llmd/service-qwen -n rhoai-deploy --ignore-not-found
 oc delete -k manifests/05-maas/telemetry --ignore-not-found
 oc delete -k manifests/05-maas/subscription --ignore-not-found
 oc delete -k manifests/05-maas/subscription-qwen --ignore-not-found
+oc delete -k manifests/05-maas/subscription-gemma --ignore-not-found
+oc delete -k manifests/05-maas/model-gemma -n rhoai-deploy --ignore-not-found
 
 # Module 4 — vLLM model
 oc delete -k manifests/04-vllm/granite-33-2b -n rhoai-deploy --ignore-not-found
@@ -96,6 +98,7 @@ GPU workload. Deleting the `ClusterPolicy` unloads the NVIDIA driver from the no
 
 ```bash
 oc delete -f manifests/00-gpu/validation/cuda-vectoradd.yaml --ignore-not-found
+oc delete -k manifests/00-gpu/hardware-profiles --ignore-not-found
 oc delete -k manifests/00-gpu/hardware-profiles --ignore-not-found
 oc delete -k manifests/00-gpu/clusterpolicy --ignore-not-found
 oc delete -k manifests/00-gpu/gpu-operator --ignore-not-found

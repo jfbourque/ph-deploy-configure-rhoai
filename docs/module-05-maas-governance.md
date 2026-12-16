@@ -989,6 +989,85 @@ model is selectable there without any further changes.
   This returns `True`.
 - The `granite-33-2b` model appears as a selectable endpoint in the playground and returns a response.
 
+## Exercise 10 (Optional, GPU): Publish the Gemma model through MaaS
+
+If your cluster has an NVIDIA GPU ([Module 0](module-00-gpu-prerequisites.md)), you can publish
+**Gemma 4 26B-A4B** through MaaS next to the CPU model. MaaS governs `LLMInferenceService` and
+`ExternalModel` resources, not plain `InferenceService` resources, so this deploys Gemma as a GPU
+`LLMInferenceService` wired to the MaaS gateway. It uses the same Red Hat modelcar from the RHOAI
+model catalog and the same vLLM CUDA image as the GPU `InferenceService`.
+
+> [!IMPORTANT]
+> The `LLMInferenceService` requests one whole GPU. On a single-GPU cluster, stop the Gemma
+> `InferenceService` first, because both cannot hold the same GPU:
+>
+> ```bash
+> oc annotate inferenceservice gemma-4-26b-a4b -n rhoai-deploy serving.kserve.io/stop=true --overwrite
+> ```
+>
+> With two or more GPUs, both run side by side.
+
+1. Review the model manifest:
+
+   ```bash
+   cat manifests/05-maas/model-gemma/llminferenceservice.yaml
+   ```
+
+   ```yaml
+   metadata:
+     annotations:
+       opendatahub.io/hardware-profile-name: nvidia-gpu                                     # <5>
+       opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+   spec:
+     model:
+       uri: "oci://registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-nvfp4:3.0"  # <1>
+       name: gemma-4-26b-a4b                                                                # <2>
+     router:
+       gateway:
+         refs:
+           - name: maas-default-gateway                                                     # <3>
+             namespace: openshift-ingress
+     template:
+       containers:
+         - name: main
+           image: registry.redhat.io/rhaii/vllm-cuda-rhel9@sha256:b75c...                   # <4>
+   ```
+   - `<1>` NVFP4 build (about 16 GB), sized for 24 GB GPUs such as the L4. On H100, use the FP8 build (see the comment in the manifest).
+   - `<2>` The OpenAI model id that clients send.
+   - `<3>` Attaches the model to the MaaS gateway, like the CPU model in Exercise 4.
+   - `<4>` The vLLM CUDA image of the RHOAI 3.5 `vllm-cuda-runtime-template`.
+   - `<5>` The `nvidia-gpu` hardware profile ([Module 3](module-03-model-serving-platform.md), Exercise 6). The admission webhook fills in its resources (4 CPU, 32Gi, one whole GPU), GPU node selector, and toleration, so the manifest sets none. Create the profiles first.
+
+1. Deploy the model and its governance resources. The subscription allows 2,000 tokens per minute,
+   because the GPU serves far more tokens than the CPU models:
+
+   ```bash
+   oc apply -k manifests/05-maas/model-gemma -n rhoai-deploy
+   oc wait --for=condition=Ready llminferenceservice/gemma-4-26b-a4b-maas -n rhoai-deploy --timeout=30m
+   oc apply -k manifests/05-maas/subscription-gemma
+   ```
+
+   > [!NOTE]
+   > On a single-GPU cluster, re-applying a **changed** model manifest stalls: the old pod keeps the GPU until the new pod is ready, and the new pod waits for the GPU. Delete the model (`oc delete -k manifests/05-maas/model-gemma -n rhoai-deploy`) and apply it again.
+
+1. Mint an API key for the Gemma subscription and call the model through the gateway:
+
+   ```bash
+   export GEMMA_KEY=$(curl -sSk -X POST "${HOST}/maas-api/v1/api-keys" \
+     -H "Authorization: Bearer $(oc whoami -t)" -H "Content-Type: application/json" \
+     -d '{"name":"gemma-key","expiresIn":"1h","subscription":"gemma-4-26b-a4b-demo"}' | jq -r .key)
+   curl -sSk "${HOST}/rhoai-deploy/gemma-4-26b-a4b-maas/v1/chat/completions" \
+     -H "Authorization: Bearer ${GEMMA_KEY}" -H "Content-Type: application/json" \
+     -d '{"model":"gemma-4-26b-a4b","messages":[{"role":"user","content":"Why is the sky blue? One sentence."}],"max_tokens":60}' \
+     | jq -r '.choices[0].message.content'
+   ```
+
+### Verify
+
+- `oc get llminferenceservice gemma-4-26b-a4b-maas -n rhoai-deploy` reports `READY=True`, the MaaS
+  catalog lists `publishers/rhoai-deploy/models/gemma-4-26b-a4b`, and the call returns an answer
+  within a second or two.
+
 ## Module summary
 
 **What you accomplished:**

@@ -1,0 +1,9 @@
+# OPTIONAL GPU MODEL — Gemma 4 26B-A4B (Google, Apache-2.0) published through MaaS.
+# Needs a free NVIDIA GPU (see the header of llminferenceservice.yaml) and Module 0.
+#   oc apply -k manifests/05-maas/model-gemma -n rhoai-deploy
+#   oc apply -k manifests/05-maas/subscription-gemma
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - llminferenceservice.yaml

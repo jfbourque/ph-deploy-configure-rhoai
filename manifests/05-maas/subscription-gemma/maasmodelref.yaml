@@ -1,0 +1,10 @@
+# Publishes the gemma-4-26b-a4b-maas LLMInferenceService through MaaS (same namespace as the model).
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSModelRef
+metadata:
+  name: gemma-4-26b-a4b-maas
+  namespace: rhoai-deploy
+spec:
+  modelRef:
+    kind: LLMInferenceService
+    name: gemma-4-26b-a4b-maas
