@@ -1,0 +1,47 @@
+# Gemma 4 26B-A4B on NVIDIA H100 (Hopper, compute capability 9.0, 80 GB HBM3 / 94 GB on H100 NVL).
+#
+# Why a different build than the L4/A10 overlay:
+#   * H100 has native FP8 tensor cores but no native FP4 (that is Blackwell). The NVFP4 build
+#     would run through the slower Marlin weight-only fallback; FP8-dynamic runs natively.
+#   * 80 GB fits the 28.7 GB FP8 weights with ~40 GB of KV cache, so the context can grow from
+#     8K to 32K (Red Hat's recommended setting for this model) with far more concurrency.
+# Both builds come from the RHOAI model catalog ("Red Hat AI validated" source).
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: gemma-4-26b-a4b
+  annotations:
+    openshift.io/display-name: "Gemma 4 26B-A4B-it FP8 (H100)"
+spec:
+  predictor:
+    # Land on Hopper GPUs only (label set by GPU Feature Discovery: nvidia.com/gpu.family=hopper).
+    # Covers H100 SXM/PCIe/NVL and H200. Drop this block to allow any GPU with enough memory.
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: nvidia.com/gpu.family
+                  operator: In
+                  values: ["hopper"]
+    model:
+      storageUri: "oci://registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-fp8-dynamic:3.0"
+      args:
+        - "--max-model-len=32768"
+        - "--gpu-memory-utilization=0.90"
+        - "--max-num-seqs=64"
+        # Text-only like the L4 variant; remove to enable image/audio input (H100 has the memory).
+        - '--limit-mm-per-prompt={"image":0,"audio":0}'
+        - "--enable-force-include-usage"
+        # Multi-GPU node (e.g. 8x H100 HGX / AWS p5.48xlarge): shard across GPUs with
+        # tensor parallelism and raise nvidia.com/gpu below to the same number, e.g.:
+        # - "--tensor-parallel-size=2"
+      resources:
+        requests:
+          cpu: "8"
+          memory: 48Gi
+          nvidia.com/gpu: "1"
+        limits:
+          cpu: "16"
+          memory: 96Gi
+          nvidia.com/gpu: "1"

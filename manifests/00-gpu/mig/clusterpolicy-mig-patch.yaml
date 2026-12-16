@@ -1,0 +1,27 @@
+# Optional — Multi-Instance GPU (MIG) on H100 / H200 / A100 (nvidia.com/mig.capable=true nodes).
+# MIG splits one GPU into isolated slices, each with its own memory and compute.
+#
+# 1. Choose the strategy (merge-patch the ClusterPolicy):
+#      oc patch clusterpolicy gpu-cluster-policy --type merge \
+#        --patch-file manifests/00-gpu/mig/clusterpolicy-mig-patch.yaml
+#    single: every GPU on a node uses the same profile; slices are advertised as nvidia.com/gpu
+#            (workloads need no change).
+#    mixed:  profiles can differ per GPU; slices are advertised per profile, e.g.
+#            nvidia.com/mig-3g.40gb (workloads must request that resource name).
+#
+# 2. Pick a layout by labelling the node (profiles come from the operator's
+#    default-mig-parted-config ConfigMap). H100 80 GB layouts:
+#      all-1g.10gb   7 x 10 GB     all-2g.20gb  3 x 20 GB     all-3g.40gb  2 x 40 GB
+#      all-7g.80gb   1 x 80 GB     all-balanced (mixed: 2x1g.10gb + 1x2g.20gb + 1x3g.40gb)
+#      all-disabled  MIG off
+#    H100 NVL (94 GB) uses its own sizes, e.g. all-1g.12gb / all-3g.47gb / all-7g.94gb.
+#      oc label node <node> nvidia.com/mig.config=all-3g.40gb --overwrite
+#    MIG Manager drains GPU pods on that node, reconfigures the GPU and sets
+#    nvidia.com/mig.config.state=success.
+#
+# Sizing: Gemma 4 26B-A4B FP8 (28.7 GB weights) needs a 3g.40gb slice or a full GPU.
+spec:
+  mig:
+    strategy: single
+  migManager:
+    enabled: true

@@ -51,6 +51,8 @@ By the end of this module you will be able to:
 * Install the NVIDIA GPU Operator on a pinned release channel
 * Configure the NVIDIA driver and GPU stack with a `ClusterPolicy`
 * Validate GPU nodes from the hardware label up to a CUDA workload
+* Apply the options specific to NVIDIA H100 (Hopper): Fabric Manager on HGX systems, MIG
+  partitioning, and an FP8 serving configuration
 
 == Exercise 1: Install the Node Feature Discovery Operator
 
@@ -349,6 +351,105 @@ your evidence.
 * Each GPU node reports `ALLOCATABLE` of 1 or more, the validator checks are all `Completed`,
   `nvidia-smi` lists the GPUs, and `vectorAdd` prints `Test PASSED`.
 
+== Exercise 6 (Optional): NVIDIA H100 and Hopper GPUs
+
+Skip this exercise unless your GPU nodes are NVIDIA H100s (or H200s). The stack from Exercises 1-4
+supports Hopper as-is: the `v25.3` channel ships driver 580, well above the 525 minimum for H100,
+and `kernelModuleType: auto` selects the open kernel modules NVIDIA recommends for Hopper. What
+changes is how you validate, partition, and serve on these GPUs.
+
+. *Confirm the nodes are Hopper.* GPU Feature Discovery reports the architecture family and
+  compute capability (9.0):
++
+[source,bash,role="execute"]
+----
+oc get nodes -l nvidia.com/gpu.present=true -o custom-columns='NODE:.metadata.name,PRODUCT:.metadata.labels.nvidia\.com/gpu\.product,FAMILY:.metadata.labels.nvidia\.com/gpu\.family,COMPUTE:.metadata.labels.nvidia\.com/gpu\.compute\.major,COUNT:.metadata.labels.nvidia\.com/gpu\.count,MIG_CAPABLE:.metadata.labels.nvidia\.com/mig\.capable'
+----
++
+Expect `FAMILY=hopper`, `COMPUTE=9`, `MIG_CAPABLE=true`, and a product such as
+`NVIDIA-H100-80GB-HBM3` (SXM), `NVIDIA-H100-PCIe` or `NVIDIA-H100-NVL`.
+
+. *8-GPU HGX systems: check NVLink and Fabric Manager.* On HGX H100 servers (for example AWS
+  `p5.48xlarge`), the GPUs connect through NVSwitch, which needs the NVIDIA Fabric Manager. The GPU
+  Operator's driver container detects the NVSwitches and starts Fabric Manager automatically; no
+  `ClusterPolicy` change is needed. Until Fabric Manager is running, CUDA fails with
+  `system not yet initialized` (error 802). Check the interconnect and Fabric Manager state:
++
+[source,bash,role="execute"]
+----
+DRV=$(oc get pods -n nvidia-gpu-operator -o name | grep nvidia-driver-daemonset | head -1)
+oc exec -n nvidia-gpu-operator "$DRV" -c nvidia-driver-ctr -- nvidia-smi topo -m
+oc exec -n nvidia-gpu-operator "$DRV" -c nvidia-driver-ctr -- nvidia-smi -q | grep -A3 -i '^ *Fabric'
+----
++
+In the topology matrix, `NV18` between every GPU pair means full NVLink connectivity. Each GPU
+should report Fabric `State: Completed` and `Status: Success`. PCIe H100 cards have no NVSwitch,
+so they show `SYS` or `PHB` paths and no Fabric Manager section.
+
+. *Optional: partition GPUs with MIG.* Multi-Instance GPU splits an H100 into as many as seven
+  isolated slices, each with its own memory and compute. Use it to run several small models on one
+  GPU with hard isolation. Layouts come from the operator's built-in `default-mig-parted-config`:
++
+[cols="1,1,2",options="header"]
+|===
+| Layout (H100 80 GB) | Slices | Good for
+
+| `all-1g.10gb` | 7 x 10 GB | Many small models (around 3B parameters or fewer, 8-bit)
+| `all-2g.20gb` | 3 x 20 GB | 7-8B models in FP8
+| `all-3g.40gb` | 2 x 40 GB | Gemma 4 26B-A4B FP8 (28.7 GB of weights) or 14B models
+| `all-7g.80gb` | 1 x 80 GB | One full-size MIG instance (isolation without sharing)
+| `all-balanced` | 2 x 1g.10gb + 1 x 2g.20gb + 1 x 3g.40gb | A mix of model sizes (requires the `mixed` strategy)
+| `all-disabled` | None | Turn MIG off
+|===
++
+H100 NVL (94 GB) uses its own sizes, such as `all-1g.12gb`, `all-3g.47gb` and `all-7g.94gb`. Set
+the strategy, then label the node with a layout:
++
+[source,bash,role="execute"]
+----
+oc patch clusterpolicy gpu-cluster-policy --type merge \
+  --patch-file manifests/00-gpu/mig/clusterpolicy-mig-patch.yaml
+oc label node <node> nvidia.com/mig.config=all-3g.40gb --overwrite
+oc get node <node> -L nvidia.com/mig.config,nvidia.com/mig.config.state -w   # wait for success
+----
++
+With the `single` strategy, every slice is advertised as `nvidia.com/gpu`, so `all-3g.40gb` turns
+one H100 into an allocatable count of 2 and workloads need no change. With `mixed`, slices are
+advertised per profile (for example `nvidia.com/mig-3g.40gb`), and workloads must request that
+resource name.
++
+WARNING: Changing the layout makes MIG Manager evict every GPU pod on the node before it
+repartitions the GPU. Plan it as a maintenance operation.
+
+. *Serving on H100: use FP8, not FP4.* Hopper has native FP8 tensor cores but no native FP4,
+  which arrived with Blackwell. The NVFP4 Gemma build used for 24 GB GPUs would fall back to the
+  slower Marlin kernels on H100. The H100 overlay instead uses the catalog's FP8-dynamic build,
+  `registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-fp8-dynamic:3.0`. With 80 GB of
+  memory it also raises the context to 32K tokens and allows 64 concurrent sequences. It requires
+  `nvidia.com/gpu.family=hopper` nodes. After Module 3 has created the `vllm-cuda-runtime` in your
+  project:
++
+[source,bash,role="execute",subs="attributes"]
+----
+oc apply -k manifests/04-vllm/gemma-4-26b-h100 -n {project_name}
+oc wait inferenceservice/gemma-4-26b-a4b -n {project_name} --for=condition=Ready --timeout=40m
+----
++
+On a multi-GPU node, you can shard larger models across GPUs with tensor parallelism. Add
+`--tensor-parallel-size=N` to the vLLM arguments and request `nvidia.com/gpu: N`; the overlay
+contains a commented example.
+
+. *Multi-node training or inference (out of scope).* Using GPUDirect RDMA across nodes over
+  InfiniBand or RoCE additionally needs the NVIDIA Network Operator and `driver.rdma.enabled: true`
+  in the `ClusterPolicy`. This workshop does not cover it.
+
+=== Verify
+
+* The nodes report `FAMILY=hopper`. On HGX systems, the GPUs show `NV18` links and Fabric
+  `State: Completed`.
+* If you enabled MIG, `nvidia.com/mig.config.state=success` and the node's allocatable
+  `nvidia.com/gpu` matches the slice count.
+
 == Troubleshooting
 
 *Node stuck `SchedulingDisabled` after an operator update.* A new operator version rolled out a
@@ -384,6 +485,7 @@ logs clean? Also check for an instance-type mismatch, such as a GPU MachineSet t
 * Installed the NVIDIA GPU Operator on a pinned channel
 * Configured the driver, container toolkit, device plugin, and monitoring with a `ClusterPolicy`
 * Validated each layer, from the PCI label to a CUDA workload
+* Learned the H100-specific options: Fabric Manager on HGX, MIG layouts, and FP8 serving
 
 **Key takeaways:**
 
@@ -392,6 +494,8 @@ logs clean? Also check for an instance-type mismatch, such as a GPU MachineSet t
 * Pin the GPU Operator channel. An operator upgrade is also a driver upgrade, which cordons nodes
   and can break older CUDA images.
 * Set `upgradePolicy.podDeletion.deleteEmptyDir: true` on clusters that run model servers.
+* Match the model's number format to the GPU: FP8 on Hopper (H100/H200), NVFP4 on Blackwell, and a
+  4-bit build with Marlin kernels on 24 GB Ada and Ampere cards (L4/A10).
 
 **Next steps:**
 
@@ -406,3 +510,5 @@ the *vLLM NVIDIA GPU ServingRuntime for KServe* template is available for GPU de
 * NVIDIA documentation:
 ** https://docs.nvidia.com/datacenter/cloud-native/openshift/latest/index.html[NVIDIA GPU Operator on Red Hat OpenShift]
 ** https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/gpu-driver-upgrades.html[GPU driver upgrades]
+** https://docs.nvidia.com/datacenter/cloud-native/openshift/latest/mig-ocp.html[MIG support in OpenShift]
+** https://docs.nvidia.com/datacenter/tesla/fabric-manager-user-guide/index.html[NVIDIA Fabric Manager user guide]
