@@ -119,11 +119,11 @@ cat manifests/06-llmd/service/llminferenceservice.yaml
 apiVersion: serving.kserve.io/v1alpha1
 kind: LLMInferenceService
 metadata:
-  name: qwen25-05b-llmd
+  name: granite-33-2b-llmd
 spec:
   model:
-    uri: "oci://quay.io/.../qwen2.5-0.5b-instruct"  # <1>
-    name: qwen25-05b-llmd                             # <2>
+    uri: "oci://quay.io/.../granite-3.3-2b-instruct"  # <1>
+    name: granite-33-2b-llmd                             # <2>
   # spec.replicas is intentionally OMITTED            <3>
   router:
     scheduler: {}                                    # <4>
@@ -141,11 +141,11 @@ spec:
         resources:
           limits:
             cpu: "4"
-            memory: 8Gi                              # <9>
+            memory: 12Gi                             # <9>
 ----
 <1> OCI modelcar image containing the model weights — pulled at pod start.
 <2> The model name vLLM serves at `/v1/completions` and `/v1/chat/completions`. This is
-    deliberately different from the Module 5 model (`qwen25-05b`) so the two generate distinct
+    deliberately different from the Module 5 model (`granite-33-2b`) so the two generate distinct
     `publishers/` aliases and their HTTPRoutes don't collide on the gateway.
 <3> `replicas` is **not set** so KEDA (Exercise 4) can own the replica count. If set,
     the KServe controller overwrites KEDA's scaling on every reconcile.
@@ -157,7 +157,7 @@ spec:
     32K context and OOMs on CPU nodes.
 <8> Limits concurrent sequences to 8 — makes requests queue sooner, giving KEDA a
     measurable `num_requests_waiting` signal to scale on.
-<9> Memory is bounded by `--max-model-len` + KV cache size. 8Gi fits the 0.5B model.
+<9> Memory is bounded by `--max-model-len` + KV cache size. 12Gi fits the 2B model.
 
 . Apply the `LLMInferenceService` and watch the pods come up:
 +
@@ -172,13 +172,13 @@ In the RHOAI dashboard, you can see the model deployed.
 image::28-llmd-inference-model.png[LLM Inference Model Deployment,link=self,window=blank,width=800]
 
 . Note the Deployment name KServe created — the autoscaler targets it in Exercise 4
-  (expected: `qwen25-05b-llmd-kserve`). Export it now so you have it ready:
+  (expected: `granite-33-2b-llmd-kserve`). Export it now so you have it ready:
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-oc get deploy -n {project_name} -l app.kubernetes.io/name=qwen25-05b-llmd,kserve.io/component=workload
+oc get deploy -n {project_name} -l app.kubernetes.io/name=granite-33-2b-llmd,kserve.io/component=workload
 export DEPLOY_NAME=$(oc get deploy -n {project_name} \
-  -l app.kubernetes.io/name=qwen25-05b-llmd,kserve.io/component=workload \
+  -l app.kubernetes.io/name=granite-33-2b-llmd,kserve.io/component=workload \
   -o jsonpath='{.items[0].metadata.name}')
 echo "Target deployment: $DEPLOY_NAME"
 ----
@@ -201,7 +201,7 @@ Workload Variant Autoscaler on GPU>>) is the mutually-exclusive alternative.
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-oc get pods -n {project_name} -l app.kubernetes.io/name=qwen25-05b-llmd
+oc get pods -n {project_name} -l app.kubernetes.io/name=granite-33-2b-llmd
 ----
 +
 image::29-llmd-epp-pod.png[LLM Inference EPP Pod,link=self,window=blank,width=800]
@@ -212,8 +212,8 @@ image::29-llmd-epp-pod.png[LLM Inference EPP Pod,link=self,window=blank,width=80
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-oc wait --for=condition=Ready llminferenceservice/qwen25-05b-llmd -n {project_name} --timeout=15m
-oc get llminferenceservice qwen25-05b-llmd -n {project_name}
+oc wait --for=condition=Ready llminferenceservice/granite-33-2b-llmd -n {project_name} --timeout=15m
+oc get llminferenceservice granite-33-2b-llmd -n {project_name}
 ----
 
 The model is serving behind the gateway. Now let's publish it through MaaS so the load test traffic is governed and metered.
@@ -239,17 +239,17 @@ ls manifests/06-llmd/maas-subscription/
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSModelRef
 metadata:
-  name: qwen25-05b-llmd
+  name: granite-33-2b-llmd
   namespace: {project_name}                # <1>
 spec:
   modelRef:
     kind: LLMInferenceService            # <2>
-    name: qwen25-05b-llmd
+    name: granite-33-2b-llmd
 ---
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSSubscription
 metadata:
-  name: qwen25-05b-llmd-demo
+  name: granite-33-2b-llmd-demo
   namespace: models-as-a-service         # <3>
 spec:
   owner:
@@ -259,7 +259,7 @@ spec:
     costCenter: na                        # <4>
     organizationId: na
   modelRefs:
-    - name: qwen25-05b-llmd
+    - name: granite-33-2b-llmd
       namespace: {project_name}
       tokenRateLimits:
         - limit: 5000000
@@ -272,7 +272,7 @@ spec:
 <3> `models-as-a-service` — the only namespace `maas-api` reads subscriptions from.
 <4> Placeholder `tokenMetadata` keeps the TelemetryPolicy CEL expressions valid so
     Limitador records `authorized_hits` (otherwise the Usage dashboard stays empty).
-<5> 5 million tokens / minute — effectively unlimited for a 0.5B CPU model. Unlike Module
+<5> 5 million tokens / minute — effectively unlimited for a small CPU model. Unlike Module
     5's 100-token cap (which demonstrates rate limiting), this lets the load test build a
     request queue for KEDA to scale on without being throttled.
 
@@ -289,9 +289,9 @@ image::30-llmd-maas-subscription.png[LLM Inference MaaS Subscription,link=self,w
 
 [NOTE]
 ====
-*Why a separate, high-limit subscription?* Module 5's `qwen25-05b-demo` subscription is capped at
+*Why a separate, high-limit subscription?* Module 5's `granite-33-2b-demo` subscription is capped at
 100 tokens / 1 minute to *demonstrate* rate limiting (HTTP 429). That cap would throttle this load
-test before a request queue could form. `qwen25-05b-llmd-demo` grants an effectively unlimited
+test before a request queue could form. `granite-33-2b-llmd-demo` grants an effectively unlimited
 budget (5,000,000 tokens / 1 minute) so the load generator builds `num_requests_waiting` for KEDA
 to scale on *without* being throttled — while Limitador still meters it, so the token telemetry
 stays populated. Module 5's rate-limit demo is left untouched.
@@ -304,10 +304,10 @@ stays populated. Module 5's rate-limit demo is left untouched.
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-oc get maasmodelref qwen25-05b-llmd -n {project_name}
+oc get maasmodelref granite-33-2b-llmd -n {project_name}
 # Query both kinds in one command with the type/name form; a bare
 # `oc get maassubscription NAME1 NAME2` would treat every argument as a MaaSSubscription name.
-oc get maassubscription/qwen25-05b-llmd-demo maasauthpolicy/qwen25-05b-llmd-auth -n models-as-a-service
+oc get maassubscription/granite-33-2b-llmd-demo maasauthpolicy/granite-33-2b-llmd-auth -n models-as-a-service
 ----
 
 With a high-limit subscription in place, let's wire KEDA to the queue-depth metric and set the scaling bounds.
@@ -331,11 +331,11 @@ cat manifests/06-llmd/autoscaling-keda/scaledobject.yaml
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
-  name: qwen25-05b-llmd-keda
+  name: granite-33-2b-llmd-keda
 spec:
   scaleTargetRef:
     kind: Deployment
-    name: qwen25-05b-llmd-kserve              # <1>
+    name: granite-33-2b-llmd-kserve              # <1>
   minReplicaCount: 1                           # <2>
   maxReplicaCount: 4                           # <3>
   pollingInterval: 15                          # <4>
@@ -353,7 +353,7 @@ spec:
 ----
 <1> The Deployment KServe creates for the `LLMInferenceService` (`<name>-kserve`).
 <2> Never scale below 1 — keeps the model warm for instant response.
-<3> Maximum 4 replicas (each needs 4 CPU + 8Gi — size the node accordingly).
+<3> Maximum 4 replicas (each needs up to 4 CPU + 12Gi — size the node accordingly).
 <4> KEDA polls the metric every 15 seconds.
 <5> After the metric drops below the threshold, KEDA waits 60s before scaling down —
     prevents flapping on bursty traffic.
@@ -377,10 +377,10 @@ This creates, in one apply:
 * a `keda-metrics-reader` ServiceAccount (bound to `cluster-monitoring-view`) and a token Secret,
   in `openshift-keda`;
 * a `ClusterTriggerAuthentication` (`ai-inference-keda-thanos`) that hands that token to KEDA; and
-* a `ScaledObject` (`qwen25-05b-llmd-keda`) targeting the `qwen25-05b-llmd-kserve` Deployment,
+* a `ScaledObject` (`granite-33-2b-llmd-keda`) targeting the `granite-33-2b-llmd-kserve` Deployment,
   `minReplicaCount: 1`, `maxReplicaCount: 4`.
 
-NOTE: The `ScaledObject` targets `qwen25-05b-llmd-kserve`. If `$DEPLOY_NAME` from Exercise 2 differs, patch the manifest before applying: `sed -i "s/qwen25-05b-llmd-kserve/$DEPLOY_NAME/g" manifests/06-llmd/autoscaling-keda/scaledobject.yaml`
+NOTE: The `ScaledObject` targets `granite-33-2b-llmd-kserve`. If `$DEPLOY_NAME` from Exercise 2 differs, patch the manifest before applying: `sed -i "s/granite-33-2b-llmd-kserve/$DEPLOY_NAME/g" manifests/06-llmd/autoscaling-keda/scaledobject.yaml`
 
 === Verify
 
@@ -410,7 +410,7 @@ target to become numeric before driving load:
 
 [source,bash,role="execute",subs="attributes"]
 ----
-oc get hpa keda-hpa-qwen25-05b-llmd-keda -n {project_name} -w
+oc get hpa keda-hpa-granite-33-2b-llmd-keda -n {project_name} -w
 ----
 ====
 
@@ -420,7 +420,7 @@ KEDA is watching the queue. Let's give it something to watch.
 
 Load goes through the MaaS gateway, so first mint an API key bound to the high-limit subscription
 from Exercise 3, then discover the model's gateway path — the same flow as
-xref:module-05-maas-governance.adoc[Module 5, Exercise 6], but selecting the `qwen25-05b-llmd` model.
+xref:module-05-maas-governance.adoc[Module 5, Exercise 6], but selecting the `granite-33-2b-llmd` model.
 
 . Mint an API key and resolve the model's gateway path:
 +
@@ -431,20 +431,20 @@ export HOST="https://maas.${CLUSTER_DOMAIN}"
 export API_KEY=$(curl -sSk -X POST "${HOST}/maas-api/v1/api-keys" \
   -H "Authorization: Bearer $(oc whoami -t)" \
   -H "Content-Type: application/json" \
-  -d '{"name":"llmd-scale-key","expiresIn":"1h","subscription":"qwen25-05b-llmd-demo"}' | jq -r .key)
+  -d '{"name":"llmd-scale-key","expiresIn":"1h","subscription":"granite-33-2b-llmd-demo"}' | jq -r .key)
 # The gateway/maas-api may still be warming up, so the first /models call can return a transient
 # non-JSON body (jq errors with "Invalid numeric literal"). Retry until the llm-d model appears.
-# Both qwen models share the same id; use owned_by to pick the llm-d entry.
+# Use owned_by to pick the llm-d entry from the catalog.
 for attempt in $(seq 1 10); do
   MODEL_JSON=$(curl -sSk "${HOST}/maas-api/v1/models" -H "Authorization: Bearer ${API_KEY}")
-  echo "$MODEL_JSON" | jq -e '[.data[]? | select(.owned_by | test("qwen25-05b-llmd"))][0]' >/dev/null 2>&1 && break
+  echo "$MODEL_JSON" | jq -e '[.data[]? | select(.owned_by | test("granite-33-2b-llmd"))][0]' >/dev/null 2>&1 && break
   echo "llm-d model not in catalog yet (attempt ${attempt}); retrying..."; sleep 3
 done
 # owned_by is "namespace/model-name"; the gateway path prefix is /namespace/model-name.
 # MODEL_NAME comes from the id field (publishers/.../models/<name>), which is the name
 # vLLM serves the model under.
-export MODEL_OWNED=$(echo "$MODEL_JSON" | jq -re '[.data[] | select(.owned_by | test("qwen25-05b-llmd"))][0].owned_by')
-export MODEL_NAME=$(echo "$MODEL_JSON" | jq -re '[.data[] | select(.owned_by | test("qwen25-05b-llmd"))][0].id' | sed 's|.*/||')
+export MODEL_OWNED=$(echo "$MODEL_JSON" | jq -re '[.data[] | select(.owned_by | test("granite-33-2b-llmd"))][0].owned_by')
+export MODEL_NAME=$(echo "$MODEL_JSON" | jq -re '[.data[] | select(.owned_by | test("granite-33-2b-llmd"))][0].id' | sed 's|.*/||')
 export MODEL_PATH="/${MODEL_OWNED}"
 echo "Model: $MODEL_NAME  ->  ${HOST}${MODEL_PATH}"
 ----
@@ -475,14 +475,14 @@ python3 manifests/06-llmd/load/load-test.py -c 32 -d 300 > /tmp/llmd-load.log 2>
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-oc get hpa keda-hpa-qwen25-05b-llmd-keda -n {project_name} -w
+oc get hpa keda-hpa-granite-33-2b-llmd-keda -n {project_name} -w
 ----
 +
 or watch the Deployment's replica count directly:
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-oc get deploy qwen25-05b-llmd-kserve -n {project_name} -w
+oc get deploy granite-33-2b-llmd-kserve -n {project_name} -w
 ----
 +
 image::32-llmd-scale-hpa.png[KEDA Scale HPA,link=self,window=blank,width=800]
@@ -512,7 +512,7 @@ xref:module-05-maas-governance.adoc[Module 5, Exercise 3]); the replica count ri
 +
 [source,promql]
 ----
-increase(authorized_hits{subscription="qwen25-05b-llmd-demo"}[5m])
+increase(authorized_hits{subscription="granite-33-2b-llmd-demo"}[5m])
 ----
 +
 image::33-llmd-num-wait-requests.png[KEDA Number of Waiting Requests,link=self,window=blank,width=800]
@@ -523,7 +523,7 @@ image::33-llmd-num-wait-requests.png[KEDA Number of Waiting Requests,link=self,w
   queue drains. It may take 5-10 minutes for the replica count to decrease to one after the load is stopped.
 * You can point to the `kserve_vllm:num_requests_waiting` threshold crossing that triggered the
   scale-up.
-* `authorized_hits{subscription="qwen25-05b-llmd-demo"}` is non-zero — the scaling traffic was
+* `authorized_hits{subscription="granite-33-2b-llmd-demo"}` is non-zero — the scaling traffic was
   governed and metered by MaaS, and the llm-d model now appears in the Module 5 telemetry panels.
 
 == Exercise 6 (Reference): Workload Variant Autoscaler on GPU

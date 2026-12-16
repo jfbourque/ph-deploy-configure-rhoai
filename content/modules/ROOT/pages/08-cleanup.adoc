@@ -21,7 +21,7 @@ oc delete -k manifests/05-maas/telemetry --ignore-not-found
 oc delete -k manifests/05-maas/subscription --ignore-not-found
 
 # Module 4 — vLLM model
-oc delete -k manifests/04-vllm/qwen25-05b -n {project_name} --ignore-not-found
+oc delete -k manifests/04-vllm/granite-33-2b -n {project_name} --ignore-not-found
 ----
 
 Each `oc delete` prints the resource it removed, or is silently skipped by `--ignore-not-found` when

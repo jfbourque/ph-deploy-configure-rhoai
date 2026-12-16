@@ -31,7 +31,7 @@ only and disables the scheduler for single-node serving. It also exposes the mod
   ticking *Make deployed models available through an external route* in the dashboard).
 * `security.opendatahub.io/enable-auth: "true"` — that route *requires a bearer token* (the
   dashboard's *Require token authentication*). ODH injects a `kube-rbac-proxy` sidecar in front of
-  vLLM. The manifest also creates a `ServiceAccount` (`qwen25-05b-caller`) plus a `Role`/`RoleBinding`
+  vLLM. The manifest also creates a `ServiceAccount` (`granite-33-2b-caller`) plus a `Role`/`RoleBinding`
   granting it the one permission the proxy checks — `get` on this `InferenceService` — so you have an
   identity to call as.
 
@@ -41,7 +41,7 @@ You will see all of these in Exercise 3. Review the key fields before applying:
 +
 [source,bash,role="execute"]
 ----
-cat manifests/04-vllm/qwen25-05b/inferenceservice.yaml
+cat manifests/04-vllm/granite-33-2b/inferenceservice.yaml
 ----
 +
 [source,yaml]
@@ -49,7 +49,7 @@ cat manifests/04-vllm/qwen25-05b/inferenceservice.yaml
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
-  name: qwen25-05b
+  name: granite-33-2b
   annotations:
     serving.kserve.io/deploymentMode: RawDeployment  # <1>
     security.opendatahub.io/enable-auth: "true"      # <2>
@@ -63,7 +63,7 @@ spec:
       modelFormat:
         name: vLLM
       runtime: vllm-cpu-x86-runtime                  # <4>
-      storageUri: "oci://quay.io/.../qwen2.5-0.5b-instruct"  # <5>
+      storageUri: "oci://quay.io/.../granite-3.3-2b-instruct"  # <5>
       args:
         - "--max-model-len=8192"                      # <6>
         - "--max-num-seqs=8"                          # <7>
@@ -75,7 +75,7 @@ spec:
       resources:
         limits:
           cpu: "4"
-          memory: 8Gi                                 # <10>
+          memory: 12Gi                                # <10>
 ----
 <1> Raw Deployment mode — KServe creates a standard Deployment (no Knative).
 <2> Injects a `kube-rbac-proxy` sidecar; every request must carry a ServiceAccount token
@@ -88,20 +88,20 @@ spec:
     (visible in KEDA queue-depth metrics in Module 6).
 <8> Pin OpenMP threads to match the CPU limit — prevents thrashing across all host cores.
 <9> Bind threads to cores 0-3 (single NUMA node) for fast memory access.
-<10> Memory is bounded by `--max-model-len` + KV cache; 8Gi fits the 0.5B model.
+<10> Memory is bounded by `--max-model-len` + KV cache; 12Gi fits the 2B model (~5 GB of bf16 weights plus KV cache).
 
 . Apply the manifest:
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-oc apply -k manifests/04-vllm/qwen25-05b -n {project_name}
+oc apply -k manifests/04-vllm/granite-33-2b -n {project_name}
 ----
 
 . Wait for the model to become ready:
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-oc wait inferenceservice/qwen25-05b -n {project_name} --for=condition=Ready --timeout=15m
+oc wait inferenceservice/granite-33-2b -n {project_name} --for=condition=Ready --timeout=15m
 ----
 
 === Verify
@@ -110,7 +110,7 @@ oc wait inferenceservice/qwen25-05b -n {project_name} --for=condition=Ready --ti
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-oc get inferenceservice qwen25-05b -n {project_name}
+oc get inferenceservice granite-33-2b -n {project_name}
 ----
 
 The model is deployed and listening. Now let's make your first authenticated inference request.
@@ -120,24 +120,24 @@ image::06-serving-cpu-model.png[Serving CPU Model,link=self,window=blank,width=8
 == Exercise 2: Query the OpenAI-compatible API
 
 . Because the model is exposed (Exercise 1), `.status.url` is the *external* HTTPS route, reachable
-  from the bastion. It requires a token, so mint one for the `qwen25-05b-caller` ServiceAccount and
+  from the bastion. It requires a token, so mint one for the `granite-33-2b-caller` ServiceAccount and
   send it as a bearer token:
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-URL=$(oc get inferenceservice qwen25-05b -n {project_name} -o jsonpath='{.status.url}')
-# -> https://qwen25-05b-{project_name}.apps.<cluster-domain>
-TOKEN=$(oc create token qwen25-05b-caller -n {project_name} --duration=1h)
+URL=$(oc get inferenceservice granite-33-2b -n {project_name} -o jsonpath='{.status.url}')
+# -> https://granite-33-2b-{project_name}.apps.<cluster-domain>
+TOKEN=$(oc create token granite-33-2b-caller -n {project_name} --duration=1h)
 curl -sk $URL/v1/completions \
   -H "Authorization: Bearer ${TOKEN}" \
   -H "Content-Type: application/json" \
-  -d '{"model":"qwen25-05b","prompt":"Red Hat OpenShift AI is","max_tokens":16}' | jq .
+  -d '{"model":"granite-33-2b","prompt":"Red Hat OpenShift AI is","max_tokens":16}' | jq .
 ----
 +
 [TIP]
 ====
 For the *internal* (in-cluster) endpoint instead, use `.status.address.url` — it resolves to
-`http://qwen25-05b-predictor.{project_name}.svc.cluster.local:8080` and only works from a pod or
+`http://granite-33-2b-predictor.{project_name}.svc.cluster.local:8080` and only works from a pod or
 in-cluster terminal, not the bastion.
 ====
 +
@@ -148,7 +148,7 @@ image::07-query-cpu-model.png[Query CPU Model,link=self,window=blank,width=800]
 [NOTE]
 ====
 The *first* request after the pod starts warms up vLLM and can take ~30s; if it times out, just run
-it again. Steady-state responses are a couple of seconds. (The manifest pins `OMP_NUM_THREADS` to
+it again. Steady-state responses take a few seconds. (The manifest pins `OMP_NUM_THREADS` to
 the CPU limit — without that, vLLM oversubscribes every host core, gets throttled to ~0.5 tok/s, and
 every reply trips the route's 30s timeout.)
 ====
@@ -199,8 +199,8 @@ NOTE: These two settings are orthogonal. You can expose a model externally witho
 [source,bash,role="execute",subs="attributes"]
 ----
 # KServe-managed edge route + the external URL it points at
-oc get route -n {project_name} -l inferenceservice-name=qwen25-05b
-oc get inferenceservice qwen25-05b -n {project_name} -o jsonpath='{.status.url}{"\n"}'
+oc get route -n {project_name} -l inferenceservice-name=granite-33-2b
+oc get inferenceservice granite-33-2b -n {project_name} -o jsonpath='{.status.url}{"\n"}'
 ----
 +
 [NOTE]
@@ -215,14 +215,14 @@ traffic.
 [source,bash,role="execute",subs="attributes"]
 ----
 # The auth proxy runs alongside the vLLM container
-oc get pod -n {project_name} -l serving.kserve.io/inferenceservice=qwen25-05b \
+oc get pod -n {project_name} -l serving.kserve.io/inferenceservice=granite-33-2b \
   -o jsonpath='{.items[0].spec.containers[*].name}{"\n"}'   # -> kserve-container kube-rbac-proxy ...
 ----
 +
 [NOTE]
 ====
 The proxy authorizes each request with a SubjectAccessReview for
-`get inferenceservices/qwen25-05b`. That is why the caller needs the `Role`/`RoleBinding` — a token
+`get inferenceservices/granite-33-2b`. That is why the caller needs the `Role`/`RoleBinding` — a token
 alone (authenticated but unauthorized) returns *HTTP 403*, not 200. To expose the model *without*
 auth instead, set `security.opendatahub.io/enable-auth` to `"false"` (or remove it); to make it
 internal-only, drop the `visibility` label.
@@ -233,8 +233,8 @@ internal-only, drop the `visibility` label.
 [source,bash,role="execute",subs="attributes"]
 ----
 # The identity + RBAC that make a token acceptable
-oc get sa qwen25-05b-caller -n {project_name}
-oc get rolebinding qwen25-05b-caller-inference-get -n {project_name}
+oc get sa granite-33-2b-caller -n {project_name}
+oc get rolebinding granite-33-2b-caller-inference-get -n {project_name}
 ----
 +
 [WARNING]
@@ -258,7 +258,7 @@ with {maas}, and it is where external access should ultimately be centralised.
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-oc get inferenceservice qwen25-05b -n {project_name} -o yaml | less
+oc get inferenceservice granite-33-2b -n {project_name} -o yaml | less
 ----
 
 . Inspect the `ServingRuntime` manifest:

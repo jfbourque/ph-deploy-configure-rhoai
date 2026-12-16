@@ -4,11 +4,11 @@
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: qwen25-05b-caller-inference-get
+  name: granite-33-2b-caller-inference-get
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: qwen25-05b-inference-get
+  name: granite-33-2b-inference-get
 subjects:
   - kind: ServiceAccount
-    name: qwen25-05b-caller
+    name: granite-33-2b-caller

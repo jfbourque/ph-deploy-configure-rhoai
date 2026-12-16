@@ -17,7 +17,7 @@
 #   - Module 1: Install RHOAI operator (connected path)
 #   - Module 2: SKIPPED (disconnected/Quay — requires pre-synced registry)
 #   - Module 3: Model-Serving Platform setup
-#   - Module 4: vLLM inference with Qwen 2.5
+#   - Module 4: vLLM inference with Granite 3.3 2B
 #   - Module 5: MaaS Governance (PostgreSQL, Connectivity Link, Gateway, etc.)
 #   - Module 6: llm-d scaling with KEDA
 #
@@ -182,18 +182,18 @@
     # ========================================================================
     # MODULE 4 — Serving with vLLM
     # ========================================================================
-    # Deploys the Qwen 2.5 0.5B model as a KServe InferenceService using
+    # Deploys the Granite 3.3 2B model as a KServe InferenceService using
     # the vLLM CPU runtime. Verifies inference returns HTTP 200.
 
     - name: "M4 | Apply InferenceService"
       ansible.builtin.command:
-        cmd: oc apply -k manifests/04-vllm/qwen25-05b -n {{ project_name }}
+        cmd: oc apply -k manifests/04-vllm/granite-33-2b -n {{ project_name }}
         chdir: "{{ repo_path }}"
       changed_when: true
 
     - name: "M4 | Polling for InferenceService Ready (retries expected, ~7 min)"
       ansible.builtin.command: >-
-        oc wait inferenceservice/qwen25-05b -n {{ project_name }}
+        oc wait inferenceservice/granite-33-2b -n {{ project_name }}
         --for=condition=Ready --timeout=60s
       register: result
       until: result.rc == 0
@@ -202,14 +202,14 @@
 
     - name: "M4 | Get inference internal URL"
       ansible.builtin.shell: >-
-        oc get inferenceservice qwen25-05b -n {{ project_name }}
+        oc get inferenceservice granite-33-2b -n {{ project_name }}
         -o jsonpath='{.status.address.url}'
       register: isvc_internal_url
       changed_when: false
 
     - name: "M4 | Get inference external URL (fallback)"
       ansible.builtin.command: >-
-        oc get inferenceservice qwen25-05b -n {{ project_name }}
+        oc get inferenceservice granite-33-2b -n {{ project_name }}
         -o jsonpath='{.status.url}'
       register: isvc_url
       changed_when: false
@@ -220,7 +220,7 @@
 
     - name: "M4 | Create caller token"
       ansible.builtin.command: >-
-        oc create token qwen25-05b-caller -n {{ project_name }} --duration=1h
+        oc create token granite-33-2b-caller -n {{ project_name }} --duration=1h
       register: caller_token
       changed_when: false
 
@@ -546,7 +546,7 @@
     - name: "M5-Ex5 | Polling for LLMInferenceService Ready (retries expected, ~7 min)"
       ansible.builtin.shell: |
         oc apply -k manifests/05-maas/model -n {{ project_name }}
-        oc wait --for=condition=Ready llminferenceservice/qwen25-05b-maas \
+        oc wait --for=condition=Ready llminferenceservice/granite-33-2b-maas \
           -n {{ project_name }} --timeout=60s
       args:
         chdir: "{{ repo_path }}"
@@ -622,7 +622,7 @@
 
     - name: "M6-Ex2 | Polling for llm-d LLMInferenceService Ready (retries expected, ~7 min)"
       ansible.builtin.command: >-
-        oc wait --for=condition=Ready llminferenceservice/qwen25-05b-llmd
+        oc wait --for=condition=Ready llminferenceservice/granite-33-2b-llmd
         -n {{ project_name }} --timeout=60s
       register: result
       until: result.rc == 0
@@ -645,7 +645,7 @@
       kubernetes.core.k8s_info:
         api_version: keda.sh/v1alpha1
         kind: ScaledObject
-        name: qwen25-05b-llmd-keda
+        name: granite-33-2b-llmd-keda
         namespace: "{{ project_name }}"
       register: so
       until: >-
@@ -654,11 +654,11 @@
       retries: 10
       delay: 15
 
-    - name: "M6 | VERIFY — LLMInferenceService qwen25-05b-llmd is Ready"
+    - name: "M6 | VERIFY — LLMInferenceService granite-33-2b-llmd is Ready"
       kubernetes.core.k8s_info:
         api_version: serving.kserve.io/v1alpha2
         kind: LLMInferenceService
-        name: qwen25-05b-llmd
+        name: granite-33-2b-llmd
         namespace: "{{ project_name }}"
       register: llis
       failed_when: >-

@@ -1,14 +1,14 @@
 ---
-# Qwen2.5-0.5B-Instruct served on the CPU vLLM runtime, single-node, no scheduler.
-# The OpenAI API model id is taken from the InferenceService name (qwen25-05b).
+# Granite-3.3-2B-Instruct served on the CPU vLLM runtime, single-node, no scheduler.
+# The OpenAI API model id is taken from the InferenceService name (granite-33-2b).
 # storageUri points at an OCI modelcar; swap for an s3:// URI backed by the
 # aws-connection-models Secret if you stage weights in object storage instead.
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
-  name: qwen25-05b
+  name: granite-33-2b
   annotations:
-    openshift.io/display-name: "Qwen2.5-0.5B-Instruct (CPU)"
+    openshift.io/display-name: "Granite-3.3-2B-Instruct (CPU)"
     # The dashboard names a deployment's serving runtime from these template annotations
     # (set automatically when you deploy via the UI). Without them the Deployments list shows
     # "Unknown Serving Runtime". They must match the ServingRuntime template in
@@ -44,7 +44,7 @@ spec:
       modelFormat:
         name: vLLM
       runtime: vllm-cpu-x86-runtime
-      storageUri: "oci://quay.io/redhat-ai-services/modelcar-catalog:qwen2.5-0.5b-instruct"
+      storageUri: "oci://quay.io/redhat-ai-services/modelcar-catalog:granite-3.3-2b-instruct"
       # Bound vLLM's CPU memory footprint so it fits the limit below. Without these,
       # vLLM profiles against the model's full 32K context and a large batch and gets
       # OOMKilled on a CPU node.
@@ -74,10 +74,11 @@ spec:
           # request stays low so this second copy of the model still schedules on a busy
           # single-node cluster; the limit is 4 so the CFS quota matches OMP_NUM_THREADS above
           # (throughput is governed by the limit, not the request). With this, a short chat
-          # completion returns in ~2s instead of timing out.
+          # completion returns in a few seconds instead of timing out.
+          # Granite 3.3 2B: ~5 GB bf16 weights + 2 GiB KV cache + runtime overhead -> 12Gi limit.
         requests:
           cpu: "1"
-          memory: 2Gi
+          memory: 4Gi
         limits:
           cpu: "4"
-          memory: 8Gi
+          memory: 12Gi

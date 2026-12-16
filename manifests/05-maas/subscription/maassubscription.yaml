@@ -15,7 +15,7 @@
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSSubscription
 metadata:
-  name: qwen25-05b-demo
+  name: granite-33-2b-demo
   namespace: models-as-a-service
 spec:
   owner:
@@ -31,7 +31,7 @@ spec:
     costCenter: na
     organizationId: na
   modelRefs:
-    - name: qwen25-05b-maas
+    - name: granite-33-2b-maas
       namespace: rhoai-deploy
       tokenRateLimits:
         - limit: 100
