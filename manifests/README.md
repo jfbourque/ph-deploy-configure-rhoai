@@ -5,6 +5,7 @@ after each. Paths are referenced from the AsciiDoc pages and are relative to the
 
 | Phase | Path | Applied in |
 |-------|------|-----------|
+| GPU prerequisites (optional): NFD, NVIDIA GPU Operator, ClusterPolicy, CUDA validation pod | `00-gpu/` | Module 0 |
 | Install operator | `01-install/operator` | Module 1 & 2 |
 | DataScienceCluster | `01-install/dsc` | Module 1 & 2 |
 | Disconnected mirror | `02-disconnected/` | Module 2 |

@@ -1,5 +1,6 @@
 * xref:index.adoc[Welcome]
 * xref:getting-connected.adoc[Getting Connected]
+* xref:module-00-gpu-prerequisites.adoc[Module 0: GPU Prerequisites (Optional)]
 * xref:module-01-install-connected.adoc[Module 1: Install (Connected)]
 * xref:module-02-install-disconnected.adoc[Module 2: Install (Disconnected)]
 * xref:module-03-model-serving-platform.adoc[Module 3: Model-Serving Platform]

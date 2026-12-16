@@ -1,0 +1,10 @@
+# Single-namespace OperatorGroup. Skip this file if nvidia-gpu-operator already has one
+# (a namespace must have exactly ONE OperatorGroup).
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: nvidia-gpu-operator-group
+  namespace: nvidia-gpu-operator
+spec:
+  targetNamespaces:
+    - nvidia-gpu-operator

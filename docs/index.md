@@ -10,6 +10,7 @@ language models — all on a **CPU-only** cluster, so you can complete every exe
 
 Across seven modules you will:
 
+- **(Optional) Prepare NVIDIA GPU nodes**: Node Feature Discovery, the NVIDIA GPU Operator, driver configuration, and GPU validation (Module 0)
 - **Install RHOAI** on a connected cluster, and mirror it for a disconnected / air-gapped install
 - **Configure the model-serving platform** (KServe single-model serving + a vLLM runtime)
 - **Serve a model with vLLM** and query it through the OpenAI-compatible API
@@ -63,7 +64,8 @@ and operate Red Hat OpenShift AI 3.5.
 ## A note on hardware and Technology Preview
 
 - **CPU-only**: Every module runs without a GPU, using the `Granite-3.3-2B-Instruct` model.
-  GPU-specific tuning is described conceptually and can be enabled later.
+  GPU-specific tuning is described conceptually and can be enabled later. If your cluster has NVIDIA
+  GPUs, [Module 0](module-00-gpu-prerequisites.md) prepares them before RHOAI is installed.
 - **Technology Preview**: Module 5 (vLLM-on-MaaS) exercises a Technology Preview feature, clearly
   flagged; APIs and behaviour may change and it is not supported for production use.
 - **CPU vs GPU autoscaling**: Module 6 scales llm-d with the Custom Metrics Autoscaler (KEDA) on CPU,

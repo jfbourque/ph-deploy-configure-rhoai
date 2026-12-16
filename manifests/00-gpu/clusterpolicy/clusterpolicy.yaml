@@ -1,0 +1,106 @@
+# NVIDIA GPU Operator ClusterPolicy — the single cluster-scoped CR that tells the operator which
+# components to deploy on GPU nodes (nodes labelled by NFD with an NVIDIA PCI device).
+# Based on the operator's default example (v25.3) with the settings below made explicit.
+apiVersion: nvidia.com/v1
+kind: ClusterPolicy
+metadata:
+  name: gpu-cluster-policy
+spec:
+  operator:
+    defaultRuntime: crio
+    # Build the driver against the exact RHCOS kernel with the OpenShift Driver Toolkit image —
+    # no entitlement / RHEL repo access needed.
+    use_ocp_driver_toolkit: true
+    initContainer: {}
+  sandboxWorkloads:
+    enabled: false
+    defaultWorkload: container
+  driver:
+    enabled: true
+    useNvidiaDriverCRD: false
+    # auto: open kernel modules on Turing+ (T4/L4/A10/A100/H100...), proprietary on older GPUs.
+    kernelModuleType: auto
+    # Driver upgrades (when the operator ships a new driver): the upgrade controller cordons the
+    # node, deletes GPU pods, swaps the driver, validates and uncordons. On a single-node cluster
+    # that blocks ALL scheduling until it finishes.
+    upgradePolicy:
+      autoUpgrade: true
+      maxParallelUpgrades: 1
+      maxUnavailable: 25%
+      # deleteEmptyDir: true — model-serving pods (KServe/vLLM) use emptyDir volumes; with the
+      # default (false) the upgrade cannot evict them, fails with "Cannot delete all required
+      # pods", and leaves the node cordoned (label nvidia.com/gpu-driver-upgrade-state=upgrade-failed).
+      podDeletion:
+        deleteEmptyDir: true
+        force: false
+        timeoutSeconds: 300
+      drain:
+        enable: false
+        deleteEmptyDir: false
+        force: false
+        timeoutSeconds: 300
+      waitForCompletion:
+        timeoutSeconds: 0
+    repoConfig:
+      configMapName: ''
+    certConfig:
+      name: ''
+    licensingConfig:
+      # NVIDIA License System is only for vGPU guests; bare-metal/passthrough GPUs need no licence.
+      nlsEnabled: false
+      configMapName: ''
+    virtualTopology:
+      config: ''
+    kernelModuleConfig:
+      name: ''
+  toolkit:
+    # NVIDIA Container Toolkit: wires the driver into CRI-O so containers requesting
+    # nvidia.com/gpu see the device and driver libraries.
+    enabled: true
+  devicePlugin:
+    # Advertises nvidia.com/gpu as an allocatable node resource. Set config.name to a ConfigMap
+    # to enable GPU time-slicing / MPS sharing.
+    enabled: true
+    config:
+      name: ''
+      default: ''
+    mps:
+      root: /run/nvidia/mps
+  gfd:
+    # GPU Feature Discovery: nvidia.com/gpu.product, gpu.memory, gpu.count, cuda.* node labels.
+    enabled: true
+  dcgm:
+    enabled: true
+  dcgmExporter:
+    # GPU utilisation / memory / temperature metrics for the OpenShift monitoring stack.
+    enabled: true
+    config:
+      name: ''
+    serviceMonitor:
+      enabled: true
+  nodeStatusExporter:
+    enabled: true
+  validator:
+    # nvidia-operator-validator runs driver, toolkit, CUDA (vectorAdd) and plugin checks per node.
+    plugin:
+      env: []
+  daemonsets:
+    updateStrategy: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: '1'
+  mig:
+    strategy: single
+  migManager:
+    enabled: true
+  vgpuManager:
+    enabled: false
+  vgpuDeviceManager:
+    enabled: true
+  sandboxDevicePlugin:
+    enabled: true
+  vfioManager:
+    enabled: true
+  gds:
+    enabled: false
+  gdrcopy:
+    enabled: false

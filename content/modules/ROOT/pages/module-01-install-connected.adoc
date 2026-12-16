@@ -13,6 +13,8 @@ components the rest of the workshop depends on.
 * A *connected* {ocp} cluster with cluster-admin access (see xref:getting-connected.adoc[Getting Connected])
 * An `oc` CLI session logged in to the cluster
 * Cluster pull secret with `registry.redhat.io` entitlements for {rhoai-short}
+* *GPU clusters only:* Node Feature Discovery, the NVIDIA GPU Operator, and a ready `ClusterPolicy`
+  (xref:module-00-gpu-prerequisites.adoc[Module 0]). Install these before {rhoai-short}. CPU-only clusters skip this.
 
 == Learning objectives
 

@@ -70,4 +70,4 @@ You are logged in on both the console and the CLI, and the manifests are cloned.
 
 ---
 
-[← Welcome](index.md) | [Index](README.md) | [Module 1: Install (Connected) →](module-01-install-connected.md)
+[← Welcome](index.md) | [Index](README.md) | [Module 0: GPU Prerequisites (Optional) →](module-00-gpu-prerequisites.md)

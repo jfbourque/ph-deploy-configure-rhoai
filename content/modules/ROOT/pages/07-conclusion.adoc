@@ -21,7 +21,7 @@ Congratulations — you have deployed, configured, served, governed, scaled, and
 
 == Where to go next
 
-* *Add GPU nodes* — the `vllm-cuda-rhel9` runtime template and hardware-profile hooks are already in place. Swap the CPU `InferenceService` for a GPU-enabled one and the Workload Variant Autoscaler (Exercise 6) is your scaling path.
+* *Add GPU nodes*: prepare them with xref:module-00-gpu-prerequisites.adoc[Module 0] (NFD, the NVIDIA GPU Operator, and validation). The `vllm-cuda-rhel9` runtime template and hardware-profile hooks are already in place. Swap the CPU `InferenceService` for a GPU-enabled one and the Workload Variant Autoscaler (Exercise 6) is your scaling path.
 * *Harden the disconnected pipeline* — add your internal registry credentials to `imageset-config.yaml` and mirror the full RHOAI + OCP platform payload for a from-scratch air-gap install (see the Module 2 references).
 * *Promote Tech Preview features* — watch the {rhoai-short} release notes for MaaS and llm-d reaching GA; the manifests in this workshop are already structured for that transition.
 

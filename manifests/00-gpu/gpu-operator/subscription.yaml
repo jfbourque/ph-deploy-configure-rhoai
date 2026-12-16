@@ -1,0 +1,20 @@
+# NVIDIA GPU Operator (certified-operators catalog). Manages the whole GPU software stack on
+# OpenShift: driver (built against the node kernel with the OpenShift Driver Toolkit), container
+# toolkit, device plugin, GPU Feature Discovery, DCGM monitoring and validation.
+#
+# The channel is PINNED (each vXX.Y channel is one GPU Operator release line). Do not switch it
+# casually on a running cluster: a new channel upgrades the operator, which in turn rolls out a
+# new NVIDIA driver (node cordon + GPU pod eviction — see Module 0, "Troubleshooting"). Newer
+# drivers can also break older CUDA images that ship forward-compat libraries (CUDA error 803).
+# v25.3 ships driver 580.x, which supports both CUDA 12.x and the CUDA 13 RHOAI 3.5 vLLM images.
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: gpu-operator-certified
+  namespace: nvidia-gpu-operator
+spec:
+  channel: v25.3
+  installPlanApproval: Automatic
+  name: gpu-operator-certified
+  source: certified-operators
+  sourceNamespace: openshift-marketplace

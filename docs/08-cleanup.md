@@ -65,6 +65,19 @@ oc delete -k manifests/01-install/dsc --ignore-not-found
 oc delete -k manifests/01-install/operator --ignore-not-found
 ```
 
+## Remove the GPU stack (optional, Module 0)
+
+Remove the GPU stack only if you installed it in Module 0, after deleting RHOAI and every
+GPU workload. Deleting the `ClusterPolicy` unloads the NVIDIA driver from the nodes.
+
+```bash
+oc delete -f manifests/00-gpu/validation/cuda-vectoradd.yaml --ignore-not-found
+oc delete -k manifests/00-gpu/clusterpolicy --ignore-not-found
+oc delete -k manifests/00-gpu/gpu-operator --ignore-not-found
+oc delete -k manifests/00-gpu/nfd-instance --ignore-not-found
+oc delete -k manifests/00-gpu/nfd --ignore-not-found
+```
+
 ## Verify
 
 ```bash

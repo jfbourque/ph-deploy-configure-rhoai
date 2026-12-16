@@ -11,6 +11,8 @@ components the rest of the workshop depends on.
 - A **connected** OpenShift Container Platform cluster with cluster-admin access (see [Getting Connected](getting-connected.md))
 - An `oc` CLI session logged in to the cluster
 - Cluster pull secret with `registry.redhat.io` entitlements for RHOAI
+- **GPU clusters only:** Node Feature Discovery, the NVIDIA GPU Operator, and a ready `ClusterPolicy`
+  ([Module 0](module-00-gpu-prerequisites.md)). Install these before RHOAI. CPU-only clusters skip this.
 
 ## Learning objectives
 
@@ -278,4 +280,4 @@ Next, follow [Module 3](module-03-model-serving-platform.md) to configure model 
 
 ---
 
-[← Getting Connected](getting-connected.md) | [Index](README.md) | [Module 2: Install (Disconnected) →](module-02-install-disconnected.md)
+[← Module 0: GPU Prerequisites (Optional)](module-00-gpu-prerequisites.md) | [Index](README.md) | [Module 2: Install (Disconnected) →](module-02-install-disconnected.md)

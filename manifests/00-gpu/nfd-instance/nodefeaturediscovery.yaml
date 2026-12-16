@@ -1,0 +1,26 @@
+# NodeFeatureDiscovery instance: deploys the nfd-master / nfd-worker daemons that label nodes.
+# Defaults are sufficient for GPU detection (the PCI source is enabled by default); this is the
+# operator's default example with the commented-out configuration removed.
+apiVersion: nfd.openshift.io/v1
+kind: NodeFeatureDiscovery
+metadata:
+  name: nfd-instance
+  namespace: openshift-nfd
+spec:
+  operand:
+    imagePullPolicy: IfNotPresent
+    servicePort: 12000
+  workerConfig:
+    configData: |
+      core:
+        sleepInterval: 60s
+      sources:
+        pci:
+          deviceClassWhitelist:
+            - "03"     # display controllers (0300 VGA, 0302 3D — data-centre GPUs)
+            - "0b40"   # co-processors
+            - "12"     # processing accelerators
+          # -> label feature.node.kubernetes.io/pci-<class>_<vendor>.present, e.g. pci-0302_10de
+          deviceLabelFields:
+            - "class"
+            - "vendor"
