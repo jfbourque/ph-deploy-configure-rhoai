@@ -593,6 +593,10 @@ Publish `{cpu_model}` in `LLMInferenceService` form, wired to the MaaS gateway.
 oc apply -k manifests/05-maas/model -n {project_name}
 oc wait --for=condition=Ready llminferenceservice/granite-33-2b-maas -n {project_name} --timeout=15m
 ----
++
+TIP: Using Qwen (see xref:module-04-vllm-serving.adoc#choosing-the-cpu-model[Choosing the CPU model])? Apply
+`manifests/05-maas/model-qwen` and, in Exercise 5, `manifests/05-maas/subscription-qwen`. The
+resources are named `qwen25-05b-maas` and `qwen25-05b-demo`.
 
 === Verify
 

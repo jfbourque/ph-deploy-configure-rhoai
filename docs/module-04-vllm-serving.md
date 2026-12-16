@@ -20,6 +20,28 @@ By the end of this module you will be able to:
 - The model-serving platform is configured ([Module 3](module-03-model-serving-platform.md) complete)
 - A storage connection or URI for the model
 
+## Choosing the CPU model
+
+The workshop serves **Granite-3.3-2B-Instruct** by default. **Qwen2.5-0.5B-Instruct** is available as an
+alternative CPU model: the same manifests exist for both, so pick one and use it in Modules 4, 5,
+and 6.
+
+|  | Granite-3.3-2B-Instruct (default) | Qwen2.5-0.5B-Instruct (alternative) |
+|---|---|---|
+| Provider / licence | IBM (US), Apache-2.0 | Alibaba Cloud, Apache-2.0 |
+| Size and resources | 2B parameters, ~5 GB of weights, 4Gi request / 12Gi limit | 0.5B parameters, ~1 GB of weights, 2Gi request / 8Gi limit |
+| CPU response time (4 cores) | A few seconds for short answers; long answers approach the 30s route timeout | About 2 seconds for short answers |
+| Resource names | `granite-33-2b`, `granite-33-2b-maas`, `granite-33-2b-llmd`, ... | `qwen25-05b`, `qwen25-05b-maas`, `qwen25-05b-llmd`, ... |
+| Manifest directories | `04-vllm/granite-33-2b`, `05-maas/model`, `05-maas/subscription`, `06-llmd/service`, `06-llmd/maas-subscription`, `06-llmd/autoscaling-keda` | `04-vllm/qwen25-05b`, and the same Module 5/6 directories with a `-qwen` suffix (for example `05-maas/model-qwen`) |
+
+The commands in this workshop use Granite-3.3-2B-Instruct. To use Qwen instead, apply the `qwen` directories and
+replace `granite-33-2b` with `qwen25-05b` in the resource names (for example
+`oc wait inferenceservice/qwen25-05b ...` and the `qwen25-05b-demo` subscription). You can also
+deploy both models side by side; the MaaS catalog then lists both.
+
+> [!TIP]
+> The install runbook selects the model with `CPU_MODEL=granite` (default) or `CPU_MODEL=qwen`.
+
 ## Exercise 1: Deploy the CPU model
 
 Deploy `Granite-3.3-2B-Instruct` as an `InferenceService` bound to the vLLM runtime. The manifest requests CPU
@@ -89,6 +111,9 @@ You will see all of these in Exercise 3. Review the key fields before applying:
    ```bash
    oc apply -k manifests/04-vllm/granite-33-2b -n rhoai-deploy
    ```
+
+   > [!TIP]
+   > Using Qwen? Apply `manifests/04-vllm/qwen25-05b` instead, and use `qwen25-05b` in the commands that follow.
 
 1. Wait for the model to become ready:
 

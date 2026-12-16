@@ -1,0 +1,13 @@
+# ALTERNATIVE CPU MODEL — Qwen2.5-0.5B-Instruct (Alibaba, Apache-2.0).
+# Same role as manifests/04-vllm/granite-33-2b (default: IBM Granite 3.3 2B), but uses the smaller Qwen model:
+# ~1 GB of weights, 2Gi request / 8Gi limit, faster CPU replies. Resource names use qwen25-05b*.
+# Apply this directory INSTEAD of manifests/04-vllm/granite-33-2b (or alongside it to serve both models).
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - inferenceservice.yaml
+  - serviceaccount.yaml
+  - role.yaml
+  - rolebinding.yaml

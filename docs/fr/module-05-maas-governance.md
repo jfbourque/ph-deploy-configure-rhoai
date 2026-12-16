@@ -479,6 +479,9 @@ Publiez `Granite-3.3-2B-Instruct` sous forme de `LLMInferenceService`, raccordé
    oc wait --for=condition=Ready llminferenceservice/granite-33-2b-maas -n rhoai-deploy --timeout=15m
    ```
 
+   > [!TIP]
+   > Vous utilisez Qwen (voir [Choisir le modèle CPU](module-04-vllm-serving.md#choisir-le-modèle-cpu)) ? Appliquez `manifests/05-maas/model-qwen` et, à l'exercice 5, `manifests/05-maas/subscription-qwen`. Les ressources se nomment `qwen25-05b-maas` et `qwen25-05b-demo`.
+
 ### Vérification
 
 - Le `LLMInferenceService` indique `Ready=True` ; le modèle est chargé depuis le modelcar OCI

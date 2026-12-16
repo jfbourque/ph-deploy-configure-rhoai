@@ -8,17 +8,22 @@ dependencies are torn down cleanly.
 ## Remove workload resources
 
 ```bash
-# Module 6 — llm-d + KEDA
+# Module 6 — llm-d + KEDA (Granite and, if used, Qwen)
 oc delete -k manifests/06-llmd/autoscaling-keda -n rhoai-deploy --ignore-not-found
+oc delete -k manifests/06-llmd/autoscaling-keda-qwen -n rhoai-deploy --ignore-not-found
 oc delete -k manifests/06-llmd/maas-subscription --ignore-not-found
+oc delete -k manifests/06-llmd/maas-subscription-qwen --ignore-not-found
 oc delete -k manifests/06-llmd/service -n rhoai-deploy --ignore-not-found
+oc delete -k manifests/06-llmd/service-qwen -n rhoai-deploy --ignore-not-found
 
 # Module 5 — MaaS (subscription manifests pin their own namespaces, so no -n flag)
 oc delete -k manifests/05-maas/telemetry --ignore-not-found
 oc delete -k manifests/05-maas/subscription --ignore-not-found
+oc delete -k manifests/05-maas/subscription-qwen --ignore-not-found
 
 # Module 4 — vLLM model
 oc delete -k manifests/04-vllm/granite-33-2b -n rhoai-deploy --ignore-not-found
+oc delete -k manifests/04-vllm/qwen25-05b -n rhoai-deploy --ignore-not-found
 ```
 
 Each `oc delete` prints the resource it removed, or is silently skipped by `--ignore-not-found` when

@@ -20,6 +20,28 @@ sur un cluster **uniquement CPU** et vous envoyez des requêtes d'inférence com
 - La plateforme de service de modèles est configurée ([Module 3](module-03-model-serving-platform.md) terminé)
 - Une connexion de stockage ou une URI pour le modèle
 
+## Choisir le modèle CPU
+
+L'atelier sert **Granite-3.3-2B-Instruct** par défaut. **Qwen2.5-0.5B-Instruct** est disponible comme
+modèle CPU alternatif : les mêmes manifestes existent pour les deux, choisissez-en un et utilisez-le
+dans les modules 4, 5 et 6.
+
+|  | Granite-3.3-2B-Instruct (par défaut) | Qwen2.5-0.5B-Instruct (alternative) |
+|---|---|---|
+| Fournisseur / licence | IBM (États-Unis), Apache-2.0 | Alibaba Cloud, Apache-2.0 |
+| Taille et ressources | 2B paramètres, ~5 Go de poids, demande de 4Gi / limite de 12Gi | 0,5B paramètre, ~1 Go de poids, demande de 2Gi / limite de 8Gi |
+| Temps de réponse CPU (4 cœurs) | Quelques secondes pour les réponses courtes ; les réponses longues approchent le délai d'expiration de 30 s de la route | Environ 2 secondes pour les réponses courtes |
+| Noms des ressources | `granite-33-2b`, `granite-33-2b-maas`, `granite-33-2b-llmd`, ... | `qwen25-05b`, `qwen25-05b-maas`, `qwen25-05b-llmd`, ... |
+| Répertoires de manifestes | `04-vllm/granite-33-2b`, `05-maas/model`, `05-maas/subscription`, `06-llmd/service`, `06-llmd/maas-subscription`, `06-llmd/autoscaling-keda` | `04-vllm/qwen25-05b`, et les mêmes répertoires des modules 5 et 6 avec le suffixe `-qwen` (par exemple `05-maas/model-qwen`) |
+
+Les commandes de cet atelier utilisent Granite-3.3-2B-Instruct. Pour utiliser Qwen à la place,
+appliquez les répertoires `qwen` et remplacez `granite-33-2b` par `qwen25-05b` dans les noms de
+ressources (par exemple `oc wait inferenceservice/qwen25-05b ...` et l'abonnement `qwen25-05b-demo`).
+Vous pouvez aussi déployer les deux modèles côte à côte ; le catalogue MaaS les liste alors tous les deux.
+
+> [!TIP]
+> Le script d'installation choisit le modèle avec `CPU_MODEL=granite` (par défaut) ou `CPU_MODEL=qwen`.
+
 ## Exercice 1 : Déployer le modèle CPU
 
 Déployez `Granite-3.3-2B-Instruct` en tant qu'`InferenceService` lié au runtime vLLM. Le manifeste ne demande que
@@ -89,6 +111,9 @@ Vous retrouverez tous ces éléments dans l'exercice 3. Examinez les champs clé
    ```bash
    oc apply -k manifests/04-vllm/granite-33-2b -n rhoai-deploy
    ```
+
+   > [!TIP]
+   > Vous utilisez Qwen ? Appliquez plutôt `manifests/04-vllm/qwen25-05b`, et utilisez `qwen25-05b` dans les commandes qui suivent.
 
 1. Attendez que le modèle soit prêt :
 

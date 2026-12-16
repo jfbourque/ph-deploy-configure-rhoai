@@ -167,6 +167,11 @@ oc apply -k manifests/06-llmd/service -n {project_name}
 oc get pods -n {project_name} -w
 ----
 +
+TIP: Using Qwen (see xref:module-04-vllm-serving.adoc#choosing-the-cpu-model[Choosing the CPU model])? Apply
+`manifests/06-llmd/service-qwen` here, then `manifests/06-llmd/maas-subscription-qwen` (Exercise 3)
+and `manifests/06-llmd/autoscaling-keda-qwen` (Exercise 4). The resources are named `qwen25-05b-llmd`,
+`qwen25-05b-llmd-demo` and `qwen25-05b-llmd-keda`.
++
 In the RHOAI dashboard, you can see the model deployed.
 +
 image::28-llmd-inference-model.png[LLM Inference Model Deployment,link=self,window=blank,width=800]

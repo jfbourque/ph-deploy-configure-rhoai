@@ -1,0 +1,16 @@
+# ALTERNATIVE CPU MODEL — Qwen2.5-0.5B-Instruct (Alibaba, Apache-2.0).
+# Same role as manifests/05-maas/subscription (default: IBM Granite 3.3 2B), but uses the smaller Qwen model:
+# ~1 GB of weights, 2Gi request / 8Gi limit, faster CPU replies. Resource names use qwen25-05b*.
+# Apply this directory INSTEAD of manifests/05-maas/subscription (or alongside it to serve both models).
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Technology Preview MaaS governance resources, applied into the workshop project.
+# The Tenant (default-tenant) is bootstrapped by the maas-controller once modelsAsService is
+# Managed and Connectivity Link is installed — the workshop does NOT create one (tenant.yaml is
+# kept as a reference/fallback only, and is intentionally excluded here).
+resources:
+  - maasmodelref.yaml
+  - maassubscription.yaml
+  - maasauthpolicy.yaml

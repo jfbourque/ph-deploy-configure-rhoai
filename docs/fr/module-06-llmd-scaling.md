@@ -150,6 +150,9 @@ Examinez les champs clés du `LLMInferenceService` avant de l'appliquer :
    oc get pods -n rhoai-deploy -w
    ```
 
+   > [!TIP]
+   > Vous utilisez Qwen (voir [Choisir le modèle CPU](module-04-vllm-serving.md#choisir-le-modèle-cpu)) ? Appliquez ici `manifests/06-llmd/service-qwen`, puis `manifests/06-llmd/maas-subscription-qwen` (exercice 3) et `manifests/06-llmd/autoscaling-keda-qwen` (exercice 4). Les ressources se nomment `qwen25-05b-llmd`, `qwen25-05b-llmd-demo` et `qwen25-05b-llmd-keda`.
+
    Dans le tableau de bord RHOAI, vous pouvez voir le modèle déployé.
 
    ![Déploiement du modèle LLM Inference](../../content/modules/ROOT/assets/images/28-llmd-inference-model.png)
