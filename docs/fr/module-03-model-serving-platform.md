@@ -151,6 +151,89 @@ chemin `s3://` au lieu du modelcar `oci://`.
 
    ![Stratégie de déploiement par défaut](../../content/modules/ROOT/assets/images/05-default-deployment-settings.png)
 
+## Exercice 6 (facultatif, GPU) : Créer des profils matériels GPU
+
+Ignorez cet exercice sur les clusters sans GPU. Un **profil matériel** décrit les ressources et le placement
+sur les nœuds pour un type de charge de travail. Les data scientists en choisissent un dans le tableau de bord RHOAI
+lorsqu'ils déploient un modèle ou créent un workbench. Les déploiements de modèles peuvent aussi y faire référence directement :
+le webhook d'admission de RHOAI (`odh-model-controller`) renseigne alors les ressources, le sélecteur de nœud et
+les tolérances du déploiement à partir du profil. Les modèles GPU de l'atelier (Gemma) utilisent ces profils.
+
+1. Examinez les profils :
+
+   ```bash
+   cat manifests/00-gpu/hardware-profiles/nvidia-gpu.yaml
+   ```
+
+   ```yaml
+   apiVersion: infrastructure.opendatahub.io/v1
+   kind: HardwareProfile
+   metadata:
+     name: nvidia-gpu
+     namespace: redhat-ods-applications                # <1>
+   spec:
+     identifiers:
+       - identifier: cpu
+         resourceType: CPU
+         minCount: 1
+         defaultCount: 4
+         maxCount: 16
+       - identifier: memory
+         resourceType: Memory
+         minCount: 4Gi
+         defaultCount: 32Gi
+         maxCount: 96Gi
+       - identifier: nvidia.com/gpu                    # <2>
+         resourceType: Accelerator
+         minCount: 1
+         defaultCount: 1
+         maxCount: 8
+     scheduling:
+       type: Node
+       node:
+         nodeSelector:
+           nvidia.com/gpu.present: "true"              # <3>
+         tolerations:
+           - key: nvidia.com/gpu                       # <4>
+             operator: Exists
+             effect: NoSchedule
+   ```
+   - `<1>` Les profils du namespace des applications sont disponibles pour tous les projets.
+   - `<2>` La ressource GPU. Les valeurs par défaut (4 CPU, 32Gi, 1 GPU) sont dimensionnées pour un modèle MoE d'environ 26B comme Gemma.
+   - `<3>` Planifie uniquement sur les nœuds où GPU Feature Discovery a détecté un GPU fonctionnel ([Module 0](module-00-gpu-prerequisites.md)).
+   - `<4>` Tolère le taint que portent couramment les nœuds GPU dédiés.
+
+   Le second profil, `nvidia-h100`, est identique mais restreint les charges de travail aux nœuds Hopper
+   (`nvidia.com/gpu.family: hopper`) et utilise des valeurs par défaut plus élevées (8 CPU, 48Gi).
+
+1. Créez les profils :
+
+   ```bash
+   oc apply -k manifests/00-gpu/hardware-profiles
+   ```
+
+1. Un déploiement de modèle fait référence à un profil à l'aide de deux annotations :
+
+   ```yaml
+   metadata:
+     annotations:
+       opendatahub.io/hardware-profile-name: nvidia-gpu
+       opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+   ```
+
+   Le webhook ne renseigne que ce que le déploiement omet. Les manifestes Gemma ne définissent ni ressources ni
+   planification et reçoivent les valeurs du profil. Un déploiement qui définit ses propres ressources les conserve et
+   ne reçoit que le sélecteur de nœud et les tolérances du profil. Le webhook rejette un déploiement dont le
+   profil n'existe pas : créez donc les profils avant de déployer des modèles GPU.
+
+### Vérification
+
+- Les deux profils existent et apparaissent dans le tableau de bord sous **Settings -> Hardware profiles** :
+
+  ```bash
+  oc get hardwareprofiles -n redhat-ods-applications
+  ```
+
 ## Récapitulatif du module
 
 **Ce que vous avez accompli :**

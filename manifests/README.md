@@ -6,6 +6,7 @@ after each. Paths are referenced from the AsciiDoc pages and are relative to the
 | Phase | Path | Applied in |
 |-------|------|-----------|
 | GPU prerequisites (optional): NFD, NVIDIA GPU Operator, ClusterPolicy, CUDA validation pod, MIG patch (H100/A100) | `00-gpu/` | Module 0 |
+| GPU hardware profiles (optional): `nvidia-gpu`, `nvidia-h100` — used by the GPU model deployments | `00-gpu/hardware-profiles` | Module 3, Ex6 |
 | GPU serving (optional): `granite-33-2b-gpu`, `gemma-4-26b-gpu` (NVFP4, 24 GB GPUs), `gemma-4-26b-h100` (FP8, H100) | `04-vllm/*-gpu`, `04-vllm/gemma-4-26b-h100` | Module 0, Ex6 |
 | Install operator | `01-install/operator` | Module 1 & 2 |
 | DataScienceCluster | `01-install/dsc` | Module 1 & 2 |

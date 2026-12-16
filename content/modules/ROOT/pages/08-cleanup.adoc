@@ -106,6 +106,7 @@ GPU workload. Deleting the `ClusterPolicy` unloads the NVIDIA driver from the no
 [source,bash,role="execute"]
 ----
 oc delete -f manifests/00-gpu/validation/cuda-vectoradd.yaml --ignore-not-found
+oc delete -k manifests/00-gpu/hardware-profiles --ignore-not-found
 oc delete -k manifests/00-gpu/clusterpolicy --ignore-not-found
 oc delete -k manifests/00-gpu/gpu-operator --ignore-not-found
 oc delete -k manifests/00-gpu/nfd-instance --ignore-not-found

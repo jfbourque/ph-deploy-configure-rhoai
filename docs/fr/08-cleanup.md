@@ -96,6 +96,7 @@ charges de travail GPU. La suppression de la `ClusterPolicy` décharge le pilote
 
 ```bash
 oc delete -f manifests/00-gpu/validation/cuda-vectoradd.yaml --ignore-not-found
+oc delete -k manifests/00-gpu/hardware-profiles --ignore-not-found
 oc delete -k manifests/00-gpu/clusterpolicy --ignore-not-found
 oc delete -k manifests/00-gpu/gpu-operator --ignore-not-found
 oc delete -k manifests/00-gpu/nfd-instance --ignore-not-found

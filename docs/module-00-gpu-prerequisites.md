@@ -446,7 +446,9 @@ logs clean? Also check for an instance-type mismatch, such as a GPU MachineSet t
 **Next steps:**
 
 Continue to [Module 1](module-01-install-connected.md) to install Red Hat OpenShift AI. After Module 3,
-the **vLLM NVIDIA GPU ServingRuntime for KServe** template is available for GPU deployments.
+the **vLLM NVIDIA GPU ServingRuntime for KServe** template is available for GPU deployments, and
+[Module 3](module-03-model-serving-platform.md) Exercise 6 creates the GPU hardware profiles
+(`nvidia-gpu`, `nvidia-h100`) that the GPU model deployments use.
 
 ## References
 

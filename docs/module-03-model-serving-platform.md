@@ -151,6 +151,89 @@ model could be auto-injected at deploy time, then point the `InferenceService` `
 
    ![Default Deployment Strategy](../content/modules/ROOT/assets/images/05-default-deployment-settings.png)
 
+## Exercise 6 (Optional, GPU): Create GPU hardware profiles
+
+Skip this exercise on CPU-only clusters. A **hardware profile** describes the resources and node
+placement for a type of workload. Data scientists pick one in the RHOAI dashboard when they
+deploy a model or create a workbench. Model deployments can also reference one directly: RHOAI's
+admission webhook (`odh-model-controller`) then fills in the deployment's resources, node selector, and
+tolerations from the profile. The workshop's GPU models (Gemma) use these profiles.
+
+1. Review the profiles:
+
+   ```bash
+   cat manifests/00-gpu/hardware-profiles/nvidia-gpu.yaml
+   ```
+
+   ```yaml
+   apiVersion: infrastructure.opendatahub.io/v1
+   kind: HardwareProfile
+   metadata:
+     name: nvidia-gpu
+     namespace: redhat-ods-applications                # <1>
+   spec:
+     identifiers:
+       - identifier: cpu
+         resourceType: CPU
+         minCount: 1
+         defaultCount: 4
+         maxCount: 16
+       - identifier: memory
+         resourceType: Memory
+         minCount: 4Gi
+         defaultCount: 32Gi
+         maxCount: 96Gi
+       - identifier: nvidia.com/gpu                    # <2>
+         resourceType: Accelerator
+         minCount: 1
+         defaultCount: 1
+         maxCount: 8
+     scheduling:
+       type: Node
+       node:
+         nodeSelector:
+           nvidia.com/gpu.present: "true"              # <3>
+         tolerations:
+           - key: nvidia.com/gpu                       # <4>
+             operator: Exists
+             effect: NoSchedule
+   ```
+   - `<1>` Profiles in the applications namespace are available to every project.
+   - `<2>` The GPU resource. The defaults (4 CPU, 32Gi, 1 GPU) are sized for a ~26B MoE model such as Gemma.
+   - `<3>` Schedules only on nodes where GPU Feature Discovery found a working GPU ([Module 0](module-00-gpu-prerequisites.md)).
+   - `<4>` Tolerates the taint that dedicated GPU nodes commonly carry.
+
+   The second profile, `nvidia-h100`, is the same but pins workloads to Hopper nodes
+   (`nvidia.com/gpu.family: hopper`) and uses larger defaults (8 CPU, 48Gi).
+
+1. Create the profiles:
+
+   ```bash
+   oc apply -k manifests/00-gpu/hardware-profiles
+   ```
+
+1. A model deployment references a profile with two annotations:
+
+   ```yaml
+   metadata:
+     annotations:
+       opendatahub.io/hardware-profile-name: nvidia-gpu
+       opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+   ```
+
+   The webhook fills in only what the deployment leaves out. The Gemma manifests set no resources or
+   scheduling and get the profile's values. A deployment that sets its own resources keeps them and
+   receives only the profile's node selector and tolerations. The webhook rejects a deployment whose
+   profile does not exist, so create the profiles before deploying GPU models.
+
+### Verify
+
+- Both profiles exist, and they appear in the dashboard under **Settings -> Hardware profiles**:
+
+  ```bash
+  oc get hardwareprofiles -n redhat-ods-applications
+  ```
+
 ## Module summary
 
 **What you accomplished:**

@@ -1,0 +1,41 @@
+# RHOAI hardware profile for NVIDIA Hopper GPUs (H100 / H200), used by the H100 serving overlay
+# (manifests/04-vllm/gemma-4-26b-h100). Same as nvidia-gpu, but pinned to Hopper nodes
+# (nvidia.com/gpu.family=hopper, set by GPU Feature Discovery) and with larger memory defaults.
+apiVersion: infrastructure.opendatahub.io/v1
+kind: HardwareProfile
+metadata:
+  name: nvidia-h100
+  namespace: redhat-ods-applications
+  annotations:
+    opendatahub.io/display-name: "NVIDIA H100 (Hopper)"
+    opendatahub.io/description: "NVIDIA H100/H200 GPUs (Hopper, native FP8) for vLLM model serving."
+    opendatahub.io/disabled: "false"
+spec:
+  identifiers:
+    - displayName: CPU
+      identifier: cpu
+      resourceType: CPU
+      minCount: 2
+      defaultCount: 8
+      maxCount: 64
+    - displayName: Memory
+      identifier: memory
+      resourceType: Memory
+      minCount: 16Gi
+      defaultCount: 48Gi
+      maxCount: 512Gi
+    - displayName: NVIDIA GPU
+      identifier: nvidia.com/gpu
+      resourceType: Accelerator
+      minCount: 1
+      defaultCount: 1
+      maxCount: 8
+  scheduling:
+    type: Node
+    node:
+      nodeSelector:
+        nvidia.com/gpu.family: hopper
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule

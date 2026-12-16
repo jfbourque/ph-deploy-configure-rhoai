@@ -19,6 +19,11 @@ metadata:
     opendatahub.io/template-name: "vllm-cuda-runtime-template"
     opendatahub.io/template-display-name: "vLLM NVIDIA GPU ServingRuntime for KServe"
     serving.kserve.io/deploymentMode: RawDeployment
+    # RHOAI hardware profile (manifests/00-gpu/hardware-profiles). The admission webhook injects the
+    # profile's nodeSelector and nvidia.com/gpu toleration; the explicit (smaller) resources below
+    # are kept because a 2B model does not need the profile's 4 CPU / 32Gi defaults.
+    opendatahub.io/hardware-profile-name: nvidia-gpu
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
     # Require token auth on the external route: kube-rbac-proxy sidecar + SA bearer token
     # authorized to `get` this InferenceService (serviceaccount/role/rolebinding.yaml).
     security.opendatahub.io/enable-auth: "true"
@@ -32,12 +37,6 @@ spec:
   predictor:
     minReplicas: 1
     maxReplicas: 1
-    # GPU nodes are often tainted (e.g. nvidia.com/gpu:NoSchedule on a dedicated MachineSet).
-    # Harmless if your GPU nodes carry no taint.
-    tolerations:
-      - key: nvidia.com/gpu
-        operator: Exists
-        effect: NoSchedule
     model:
       modelFormat:
         name: vLLM

@@ -446,7 +446,9 @@ sont-ils exempts d'erreurs ? Vérifiez également qu'il n'y a pas d'incohérence
 **Étapes suivantes :**
 
 Passez au [Module 1](module-01-install-connected.md) pour installer Red Hat OpenShift AI. Après le Module 3,
-le modèle **vLLM NVIDIA GPU ServingRuntime for KServe** est disponible pour les déploiements sur GPU.
+le modèle **vLLM NVIDIA GPU ServingRuntime for KServe** est disponible pour les déploiements sur GPU, et
+l'exercice 6 du [Module 3](module-03-model-serving-platform.md) crée les profils matériels GPU
+(`nvidia-gpu`, `nvidia-h100`) utilisés par les déploiements de modèles sur GPU.
 
 ## Références
 

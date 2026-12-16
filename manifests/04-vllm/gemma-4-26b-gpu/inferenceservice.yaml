@@ -24,6 +24,12 @@ metadata:
     opendatahub.io/template-name: "vllm-cuda-runtime-template"
     opendatahub.io/template-display-name: "vLLM NVIDIA GPU ServingRuntime for KServe"
     serving.kserve.io/deploymentMode: RawDeployment
+    # RHOAI hardware profile (manifests/00-gpu/hardware-profiles). The odh-model-controller admission
+    # webhook injects the profile's resources (requests = limits = 4 CPU / 32Gi / 1 GPU), nodeSelector
+    # (nvidia.com/gpu.present=true) and nvidia.com/gpu toleration — so they are not set below. The
+    # profile must exist before this is applied (the webhook rejects unknown profiles).
+    opendatahub.io/hardware-profile-name: nvidia-gpu
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
     security.opendatahub.io/enable-auth: "true"
   labels:
     opendatahub.io/dashboard: "true"
@@ -33,6 +39,9 @@ spec:
   predictor:
     minReplicas: 1
     maxReplicas: 1
+    # Same placement as the nvidia-gpu hardware profile: GPU nodes only (GFD label).
+    nodeSelector:
+      nvidia.com/gpu.present: "true"
     tolerations:
       - key: nvidia.com/gpu
         operator: Exists
@@ -51,12 +60,4 @@ spec:
         # Text-only: don't reserve memory for the vision/audio encoders.
         - '--limit-mm-per-prompt={"image":0,"audio":0}'
         - "--enable-force-include-usage"  # always emit token-usage in responses (MaaS telemetry)
-      resources:
-        requests:
-          cpu: "4"
-          memory: 32Gi
-          nvidia.com/gpu: "1"
-        limits:
-          cpu: "8"
-          memory: 48Gi
-          nvidia.com/gpu: "1"
+      # resources: injected from the nvidia-gpu hardware profile (4 CPU, 32Gi, 1 GPU).

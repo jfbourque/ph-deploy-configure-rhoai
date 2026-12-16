@@ -12,18 +12,12 @@ metadata:
   name: gemma-4-26b-a4b
   annotations:
     openshift.io/display-name: "Gemma 4 26B-A4B-it FP8 (H100)"
+    # Hopper hardware profile instead of the generic nvidia-gpu one: the admission webhook injects its
+    # nodeSelector (nvidia.com/gpu.family=hopper), toleration and resources (8 CPU / 48Gi / 1 GPU).
+    opendatahub.io/hardware-profile-name: nvidia-h100
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
 spec:
   predictor:
-    # Land on Hopper GPUs only (label set by GPU Feature Discovery: nvidia.com/gpu.family=hopper).
-    # Covers H100 SXM/PCIe/NVL and H200. Drop this block to allow any GPU with enough memory.
-    affinity:
-      nodeAffinity:
-        requiredDuringSchedulingIgnoredDuringExecution:
-          nodeSelectorTerms:
-            - matchExpressions:
-                - key: nvidia.com/gpu.family
-                  operator: In
-                  values: ["hopper"]
     model:
       storageUri: "oci://registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-fp8-dynamic:3.0"
       args:
@@ -33,15 +27,8 @@ spec:
         # Text-only like the L4 variant; remove to enable image/audio input (H100 has the memory).
         - '--limit-mm-per-prompt={"image":0,"audio":0}'
         - "--enable-force-include-usage"
-        # Multi-GPU node (e.g. 8x H100 HGX / AWS p5.48xlarge): shard across GPUs with
-        # tensor parallelism and raise nvidia.com/gpu below to the same number, e.g.:
+        # Multi-GPU node (e.g. 8x H100 HGX / AWS p5.48xlarge): shard across GPUs with tensor
+        # parallelism, and set resources explicitly to the same GPU count (explicit resources
+        # override the profile defaults), e.g.:
         # - "--tensor-parallel-size=2"
-      resources:
-        requests:
-          cpu: "8"
-          memory: 48Gi
-          nvidia.com/gpu: "1"
-        limits:
-          cpu: "16"
-          memory: 96Gi
-          nvidia.com/gpu: "1"
+      #   resources: {requests: {nvidia.com/gpu: "2"}, limits: {nvidia.com/gpu: "2"}}
