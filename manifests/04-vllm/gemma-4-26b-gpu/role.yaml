@@ -1,0 +1,11 @@
+# kube-rbac-proxy authorizes each request with a SubjectAccessReview for
+# `get inferenceservices.serving.kserve.io/gemma-4-26b-a4b` — this Role grants exactly that.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gemma-4-26b-a4b-inference-get
+rules:
+  - apiGroups: ["serving.kserve.io"]
+    resources: ["inferenceservices"]
+    resourceNames: ["gemma-4-26b-a4b"]
+    verbs: ["get"]
