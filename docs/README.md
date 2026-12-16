@@ -2,6 +2,8 @@
 
 # RHOAI Deploy & Configure Workshop
 
+**English** | [Français](fr/README.md)
+
 Browsable Markdown version of the workshop (RHOAI 3.5 content). The Showroom/Antora source
 lives in [`content/modules/ROOT/pages`](../content/modules/ROOT/pages); this folder is generated from it
 with `python3 scripts/adoc2md.py`.

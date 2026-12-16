@@ -7,6 +7,7 @@ straight from the repository URL on GitHub.
 
     python3 scripts/adoc2md.py            # regenerate docs/*.md
     python3 scripts/adoc2md.py --check    # exit 1 if docs/ is out of date
+    python3 scripts/adoc2md.py --check-fr # exit 1 if the French translation (docs/fr/) drifted
 
 Behaviour:
   * Attributes come from content/antora.yml (e.g. {rhoai_version}, {project_name}); they are
@@ -487,6 +488,8 @@ def build():
         "",
         f"# {attrs.get('title', '') or 'RHOAI Deploy & Configure Workshop'}",
         "",
+        "**English** | [Français](fr/README.md)",
+        "",
         f"Browsable Markdown version of the workshop (RHOAI {version} content). The Showroom/Antora source",
         "lives in [`content/modules/ROOT/pages`](../content/modules/ROOT/pages); this folder is generated from it",
         "with `python3 scripts/adoc2md.py`.",
@@ -503,10 +506,58 @@ def build():
     return files
 
 
+FENCE_RE = re.compile(r"^\s*```")
+
+
+def code_blocks(text):
+    """Contents of fenced code blocks (dedented), in order."""
+    blocks, cur, indent = [], None, 0
+    for line in text.splitlines():
+        if FENCE_RE.match(line):
+            if cur is None:
+                indent = len(line) - len(line.lstrip())
+                cur = []
+            else:
+                blocks.append("\n".join(cur))
+                cur = None
+            continue
+        if cur is not None:
+            cur.append(line[indent:] if line[:indent].strip() == "" else line)
+    return blocks
+
+
+def check_translation(lang="fr"):
+    """The French pages are translated by hand, so they can't be regenerated. Detect drift instead:
+    every English page must have a translation, and its code blocks (commands, YAML) must be
+    identical — a mismatch means the English page changed and the translation needs updating."""
+    problems = []
+    tdir = OUT / lang
+    for en in sorted(OUT.glob("*.md")):
+        tr = tdir / en.name
+        if not tr.exists():
+            problems.append(f"missing translation: {tr.relative_to(ROOT)}")
+            continue
+        if en.name == "README.md":   # the indexes are written per language; only require existence
+            continue
+        a, b = code_blocks(en.read_text()), code_blocks(tr.read_text())
+        if a != b:
+            diff = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+            problems.append(f"code blocks differ: {tr.relative_to(ROOT)} (en={len(a)} {lang}={len(b)}, first difference at block {diff + 1})")
+    return problems
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true", help="fail if docs/ is out of date")
+    ap.add_argument("--check-fr", action="store_true",
+                    help="fail if docs/fr/ is missing pages or its code blocks differ from the English pages")
     args = ap.parse_args()
+    if args.check_fr:
+        problems = check_translation("fr")
+        for pr in problems:
+            print(pr)
+        print("French translation in sync" if not problems else f"{len(problems)} problem(s)")
+        sys.exit(1 if problems else 0)
     files = build()
     stale = [p for p, c in files.items() if not p.exists() or p.read_text() != c]
     if args.check:

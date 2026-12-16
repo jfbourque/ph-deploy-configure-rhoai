@@ -3,6 +3,7 @@
 RHOAI Deploy & Configure Workshop — A CPU-completable, hands-on lab that walks participants through installing, configuring, serving (vLLM), governing (MaaS), scaling (llm-d + KEDA), and observing Red Hat OpenShift AI on OCP 4.20+. Supports RHOAI 3.4 and 3.5 from a single codebase using conditional content gating.
 
 📖 **Read the workshop:** [docs/](docs/README.md) — a Markdown version of every module, browsable on GitHub.
+🇫🇷 **Version française :** [docs/fr/](docs/fr/README.md)
 It is generated from the Showroom AsciiDoc source in `content/modules/ROOT/pages` with
 `python3 scripts/adoc2md.py` (run `python3 scripts/adoc2md.py --check` to verify it is up to date).
 
