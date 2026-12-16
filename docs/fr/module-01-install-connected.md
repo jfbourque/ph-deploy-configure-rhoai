@@ -229,7 +229,7 @@ Le dépôt a déjà été cloné localement dans l'onglet Terminal — cette ét
 1. Cliquez sur le lien `Mark Done` du panneau d'accueil du workbench pour le fermer, puis utilisez le lien `Clone Git Repository` sous `Start` pour cloner le dépôt de l'atelier (`URL`) :
 
    ```text
-   https://github.com/rhpds/ph-deploy-configure-rhoai
+   https://github.com/jfbourque/ph-deploy-configure-rhoai
    ```
 
    ![Clonage Git dans Code Server](../../content/modules/ROOT/assets/images/39-code-server-git-clone.png)

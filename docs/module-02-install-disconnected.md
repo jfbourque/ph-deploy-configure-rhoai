@@ -147,7 +147,7 @@ provide it registry credentials.
 1. Clone the workshop manifests repository:
 
    ```bash
-   git clone https://github.com/rhpds/ph-deploy-configure-rhoai /mnt/rhoai-deploy-configure
+   git clone https://github.com/jfbourque/ph-deploy-configure-rhoai /mnt/rhoai-deploy-configure
    cd /mnt/rhoai-deploy-configure
    ls manifests
    ```

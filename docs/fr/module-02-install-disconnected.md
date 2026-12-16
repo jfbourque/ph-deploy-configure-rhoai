@@ -147,7 +147,7 @@ fournissez-lui des identifiants de registre.
 1. Clonez le dépôt des manifestes de l'atelier :
 
    ```bash
-   git clone https://github.com/rhpds/ph-deploy-configure-rhoai /mnt/rhoai-deploy-configure
+   git clone https://github.com/jfbourque/ph-deploy-configure-rhoai /mnt/rhoai-deploy-configure
    cd /mnt/rhoai-deploy-configure
    ls manifests
    ```

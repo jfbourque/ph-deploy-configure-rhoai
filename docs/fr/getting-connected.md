@@ -50,7 +50,7 @@ les commandes `oc apply` des modules suivants fonctionnent correctement.
 Les manifestes Kustomize référencés tout au long de ce guide se trouvent dans le dépôt de l'atelier.
 
 ```bash
-git clone https://github.com/rhpds/ph-deploy-configure-rhoai ~/rhoai-deploy-configure
+git clone https://github.com/jfbourque/ph-deploy-configure-rhoai ~/rhoai-deploy-configure
 cd ~/rhoai-deploy-configure
 ls manifests
 ```

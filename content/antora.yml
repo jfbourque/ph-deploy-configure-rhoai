@@ -45,4 +45,4 @@ asciidoc:
     # --- Models ---
     cpu_model: "Granite-3.3-2B-Instruct"
     # --- Source repo for manifests ---
-    repo-url: "https://github.com/rhpds/ph-deploy-configure-rhoai"
+    repo-url: "https://github.com/jfbourque/ph-deploy-configure-rhoai"

@@ -229,7 +229,7 @@ We have already cloned the repo locally into the Terminal tab — this step is p
 1. Click the `Mark Done` link on the welcome pane in the workbench to close it, then use the `Clone Git Repository` link under `Start` to clone the workshop repo `URL`:
 
    ```text
-   https://github.com/rhpds/ph-deploy-configure-rhoai
+   https://github.com/jfbourque/ph-deploy-configure-rhoai
    ```
 
    ![Code Server git clone](../content/modules/ROOT/assets/images/39-code-server-git-clone.png)

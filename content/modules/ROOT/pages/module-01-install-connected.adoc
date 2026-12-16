@@ -314,9 +314,9 @@ image::40-code-server-ready.png[Code Server ready,link=self,window=blank,width=7
 
 . Click the `Mark Done` link on the welcome pane in the workbench to close it, then use the `Clone Git Repository` link under `Start` to clone the workshop repo `URL`:
 +
-[source,text]
+[source,text,subs="attributes"]
 ----
-https://github.com/rhpds/ph-deploy-configure-rhoai
+{repo-url}
 ----
 +
 image::39-code-server-git-clone.png[Code Server git clone,link=self,window=blank,width=700]

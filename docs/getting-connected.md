@@ -50,7 +50,7 @@ In this activity you will log into OpenShift Container Platform, open a terminal
 The Kustomize manifests referenced throughout this guide live in the workshop repository.
 
 ```bash
-git clone https://github.com/rhpds/ph-deploy-configure-rhoai ~/rhoai-deploy-configure
+git clone https://github.com/jfbourque/ph-deploy-configure-rhoai ~/rhoai-deploy-configure
 cd ~/rhoai-deploy-configure
 ls manifests
 ```
