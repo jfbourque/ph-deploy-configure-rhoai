@@ -1,0 +1,429 @@
+<!-- GENERATED from content/modules/ROOT/pages/module-05a-external-models.adoc by scripts/adoc2md.py — edit the .adoc, then regenerate. -->
+
+# Module 5a: External Models with MaaS
+
+The `ExternalModel` CRD lets you expose third-party LLM APIs — or any OpenAI-compatible endpoint —
+through the MaaS gateway. External models get the same API key management, subscription rate
+limits, authentication, and telemetry as locally-served models.
+
+In this module you deploy **llm-katan**, a lightweight simulator that mimics OpenAI, Anthropic,
+Azure OpenAI, Bedrock, and Vertex AI in echo mode. It runs entirely in-cluster — no real API keys
+or external internet access needed — making it an ideal vehicle for learning the Models-as-a-Service external
+model workflow.
+
+> [!IMPORTANT]
+> **Technology Preview.** External model support is a Technology Preview feature in Red Hat OpenShift AI
+> 3.5. APIs and behaviour may change.
+
+## Prerequisites
+
+- [Module 5](module-05-maas-governance.md) complete (MaaS gateway running, at least one subscription
+  exists)
+- `helm` v3 installed on the bastion / workshop host
+- The workshop git repository cloned and the shell at its root
+
+## Learning objectives
+
+- Understand the RHOAI 3.5 external model resource model
+- Deploy and verify the llm-katan simulator (echo-mode, no GPU)
+- Publish simulator models through the MaaS gateway and call them with an API key
+- Observe all five provider types in **Gen AI studio -> AI asset endpoints**
+
+## Resource model (RHOAI 3.5+)
+
+An external model in RHOAI 3.5 requires six resources:
+
+| Resource | Purpose |
+|---|---|
+| `Secret` | Stores the provider API key. Must have the label `inference.llm-d.ai/ipp-managed: "true"` so the Inference Payload Processor (IPP) injects it into upstream requests. |
+| `ExternalProvider` | Defines the provider endpoint URL, auth type, and a reference to the credential Secret. |
+| `ExternalModel` | Maps the client-facing model name to the provider with routing config (`apiFormat`, `path`, `targetModel`). |
+| `MaaSModelRef` | Registers the `ExternalModel` in the MaaS catalog so it appears in `/maas-api/v1/models`. |
+| `MaaSAuthPolicy` | Grants access to specific users or groups. |
+| `MaaSSubscription` | Sets token rate limits and subscription priority. |
+
+There are two ways to author an external model. There are two CRD layers you can author against:
+
+- **High-level** `maas.opendatahub.io/ExternalModel` — a compact CR (`provider`, `endpoint`,
+  `targetModel`, `credentialRef`). The MaaS controller expands it into the low-level
+  `inference.opendatahub.io` `ExternalProvider` + `ExternalModel`, HTTPRoutes, Services and
+  routing. This is what four of the five simulator providers use.
+- **Low-level** `inference.opendatahub.io` `ExternalProvider` + `ExternalModel` — authored directly.
+  The `ExternalProvider` has a first-class `config` object for provider-specific settings, and the
+  `ExternalModel` carries the request `path`, `apiFormat`, and `targetModel` per provider ref.
+
+**Vertex AI needs the low-level form.** Its request path is a template —
+`/v1/projects/{project}/locations/{location}/endpoints/{endpoint}/chat/completions` — whose
+placeholders resolve from the provider `config`. The high-level `ExternalModel` CRD has no `config`
+field, so the placeholders would stay unresolved and the model would fail to reconcile.
+`MaaSModelRef` resolves by `kind: ExternalModel` either way, so governance (subscription, auth policy, rate limits) is
+identical for both layers.
+
+> [!NOTE]
+> IPP (Inference Payload Processor) is deployed automatically into `openshift-ingress` by RHOAI 3.5. It translates OpenAI chat format to each provider's native wire format before forwarding to the upstream endpoint.
+
+## Exercise 1: Deploy the llm-katan simulator
+
+The llm-katan Helm chart deploys a simulator pod and creates `ExternalProvider` + `ExternalModel`
+CRs for each of the five supported provider types. The ExternalModel controller then creates the
+HTTPRoutes and Services that wire them to `maas-default-gateway`.
+
+Every `ExternalModel` references a credential `Secret`. The secret must carry the label
+`inference.llm-d.ai/ipp-managed: "true"` so the Inference Payload Processor (IPP) injects the
+API key into upstream requests. Because llm-katan is an echo simulator it does not validate API
+keys — a dummy value is sufficient:
+
+1. Inspect the chart template:
+
+   ```bash
+   cat manifests/05-maas/llm-katan-simulator/templates/secrets.yaml
+   ```
+
+   ```yaml
+   apiVersion: v1
+   kind: Secret
+   metadata:
+     name: sim-openai                           # <1>
+     namespace: llm-katan
+     labels:
+       inference.llm-d.ai/ipp-managed: "true"   # <2>
+   type: Opaque
+   stringData:
+     api-key: "sim-fake-key"                    # <3>
+   ```
+   - `<1>` Name must match the `credentialRef.name` in the `ExternalModel`.
+   - `<2>` Required label — IPP watches for secrets with this label and injects the `api-key` value as the `Authorization: Bearer` header on upstream requests.
+   - `<3>` Any non-empty value works for llm-katan. For a real provider this would be the actual API key (OpenAI, Anthropic, Azure, etc.).
+
+1. Inspect the high-level `ExternalModel` chart template. The chart renders two kinds of external
+   model — four providers use the **high-level** maas `ExternalModel`; `sim-openai` is shown as an
+   example:
+
+   ```bash
+   cat manifests/05-maas/llm-katan-simulator/templates/external-models.yaml
+   ```
+
+   ```yaml
+   apiVersion: maas.opendatahub.io/v1alpha1
+   kind: ExternalModel                    # <1>
+   metadata:
+     name: sim-openai
+     namespace: llm-katan
+     annotations:
+       maas.opendatahub.io/tls: "false"
+   spec:
+     provider: openai                     # <2>
+     targetModel: sim-openai              # <3>
+     endpoint: sim.llm-katan.svc.cluster.local  # <4>
+     credentialRef:
+       name: sim-openai                   # <5>
+   ```
+   - `<1>` High-level `maas.opendatahub.io` ExternalModel — the MaaS controller expands this into the low-level `inference.opendatahub.io` ExternalProvider + ExternalModel, HTTPRoutes, Services, and DestinationRules automatically.
+   - `<2>` Provider wire format — IPP translates the request to this provider's native API.
+   - `<3>` The model name the upstream (simulator) serves.
+   - `<4>` In-cluster simulator service. The MaaS controller creates an ExternalName Service that routes through the Istio mesh with TLS origination.
+   - `<5>` Secret containing the API key (labelled `inference.llm-d.ai/ipp-managed: "true"` so IPP injects it into upstream requests).
+
+1. Inspect the `MaaSModelRef` chart template — each `ExternalModel` is published through a
+   **`MaaSModelRef`**, the same pattern as locally-served models in Module 5:
+
+   ```bash
+   cat manifests/05-maas/llm-katan-simulator/templates/maasmodelrefs.yaml
+   ```
+
+   ```yaml
+   apiVersion: maas.opendatahub.io/v1alpha1
+   kind: MaaSModelRef
+   metadata:
+     name: sim-openai
+     namespace: llm-katan                 # <1>
+   spec:
+     modelRef:
+       kind: ExternalModel                # <2>
+       name: sim-openai
+   ```
+   - `<1>` Must be in the same namespace as the `ExternalModel`.
+   - `<2>` `kind: ExternalModel` — resolves to either the high-level maas or low-level inference variant. Governance (subscription, auth policy, rate limits) works identically for both.
+
+1. Inspect the low-level `ExternalProvider` + `ExternalModel` chart template. Vertex AI uses the
+   **low-level** `inference.opendatahub.io` forms directly (see the NOTE in the resource model
+   section above for why). The same chart template handles both high-level and low-level forms —
+   providers with a `config:` block in `values.yaml` emit the low-level pair:
+
+   ```yaml
+   apiVersion: inference.opendatahub.io/v1alpha1
+   kind: ExternalProvider                 # <1>
+   metadata:
+     name: sim-vertex-openai
+     namespace: llm-katan
+   spec:
+     provider: vertex-openai
+     endpoint: sim.simulator              # <2>
+     auth:
+       type: apikey
+       secretRef:
+         name: sim-vertex-openai
+     config:                              # <3>
+       project: sim-project
+       location: us-central1
+       endpoint: sim-endpoint
+   ---
+   apiVersion: inference.opendatahub.io/v1alpha1
+   kind: ExternalModel                    # <4>
+   metadata:
+     name: sim-vertex-openai
+     namespace: llm-katan
+   spec:
+     modelName: sim-vertex-openai
+     externalProviderRefs:
+       - ref:
+           name: sim-vertex-openai
+         targetModel: sim-vertex-openai
+         apiFormat: openai-chat
+         path: /v1/projects/{project}/locations/{location}/endpoints/{endpoint}/chat/completions  # <5>
+         weight: 1
+   ```
+   - `<1>` Low-level ExternalProvider — a first-class `config` object for provider-specific settings.
+   - `<2>` `sim.simulator` — the mesh-internal host with the skip-verify DestinationRule (see the two-layer NOTE above). The EP controller owns the generated Service and sets its `externalName` to this value.
+   - `<3>` Project, location, and endpoint values that resolve the `{placeholder}` tokens in the request path. These are dummy values for the simulator.
+   - `<4>` Low-level ExternalModel — carries the request path, API format, and provider ref.
+   - `<5>` The path template — placeholders resolve from the ExternalProvider's `config` at reconcile time.
+
+1. Deploy the simulator with `helm template` piped into `oc apply --server-side`. The
+   `--server-side` flag is required because the ExternalModel controller creates resources from the
+   ExternalModel CRs (HTTPRoutes, Services) that would otherwise conflict with `helm install`
+   field ownership:
+
+   ```bash
+   helm template sim manifests/05-maas/llm-katan-simulator --skip-crds \
+     | oc apply --server-side --force-conflicts -f -
+   ```
+
+1. The `ipp-legacy-migration` controller migrates each high-level maas `ExternalModel` into a
+   low-level inference `ExternalProvider` with `endpoint` set to the raw cluster service
+   (`sim.llm-katan.svc.cluster.local`). That host has no `insecureSkipVerify` DestinationRule,
+   so the simulator's self-signed TLS cert is rejected. Patch the migrated ExternalProviders to
+   use `sim.simulator` — the mesh-internal host that carries the skip-verify DR:
+
+   ```bash
+   for model in openai anthropic azure-openai bedrock; do
+     oc patch externalproviders.inference.opendatahub.io sim-${model} -n llm-katan \
+       --type=merge -p '{"spec":{"endpoint":"sim.simulator"}}'
+   done
+   ```
+
+   > [!NOTE]
+   > This step is not needed for `sim-vertex-openai` — it is authored directly as a low-level
+   > `ExternalProvider` with `endpoint: sim.simulator` in the chart, so it already uses the
+   > working TLS path.
+
+1. Wait for the simulator to start. First boot installs llm-katan from PyPI (~60 s):
+
+   ```bash
+   oc rollout status deployment/sim -n llm-katan --timeout=180s
+   oc logs -n llm-katan deploy/sim --tail=5
+   ```
+
+   Expected last log line: `LLM Katan ready on 0.0.0.0:8443` or `GET /health HTTP/1.1 200 OK`
+
+   === Verify
+
+   - The simulator pod is `Running` and all five `ExternalModel` CRs are `Ready`:
+
+     ```bash
+     oc get pod -n llm-katan
+     oc get externalmodel -n llm-katan
+     oc get maasmodelref -n llm-katan
+     ```
+   - The models appear in the catalog:
+
+     ```bash
+     export CLUSTER_DOMAIN=$(oc get ingresses.config.openshift.io cluster -o jsonpath='{.spec.domain}')
+     export HOST="https://maas.${CLUSTER_DOMAIN}"
+     curl -sSk "${HOST}/maas-api/v1/models" \
+       -H "Authorization: Bearer $(oc whoami -t)" | jq '[.data[].id]'
+     ```
+
+     You should see `sim-openai`, `sim-anthropic`, `sim-azure-openai`, `sim-bedrock`, and
+     `sim-vertex-openai` listed. In RHOAI dashboard you should see the models in the **AI asset endpoints** tab.
+
+     ![MaaS External Models](../content/modules/ROOT/assets/images/22-maas-llm-katan-models.png)
+
+## Exercise 2: Mint an API key and call each provider
+
+1. Create a key scoped to the simulator subscription:
+
+   ```bash
+   export CLUSTER_DOMAIN=$(oc get ingresses.config.openshift.io cluster -o jsonpath='{.spec.domain}')
+   export HOST="https://maas.${CLUSTER_DOMAIN}"
+   export SIM_KEY=$(curl -sSk -X POST "${HOST}/maas-api/v1/api-keys" \
+     -H "Authorization: Bearer $(oc whoami -t)" \
+     -H "Content-Type: application/json" \
+     -d '{"name":"sim-key","expiresIn":"1h","subscription":"sim-models-subscription"}' | jq -r .key)
+   echo "Simulator key: ${SIM_KEY:0:12}..."
+   ```
+
+1. Call each provider. The MaaS gateway supports two routing modes:
+
+   **Body-based routing (recommended).** Send all requests to `${HOST}/v1/chat/completions` and
+   specify the model in the JSON body — the same OpenAI-compatible pattern that SDKs and
+   application frameworks use. The gateway reads the `model` field from the request body
+   and routes to the correct backend:
+
+   ```bash
+   for model in sim-openai sim-anthropic sim-azure-openai sim-bedrock sim-vertex-openai; do
+     echo "--- ${model} ---"
+     curl -sSk "${HOST}/v1/chat/completions" \
+       -H "Authorization: Bearer ${SIM_KEY}" \
+       -H "Content-Type: application/json" \
+       -d "{\"model\":\"${model}\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}" \
+       | jq -Rr '(fromjson? | .choices[0].message.content // .content[0].text) // .'
+   done
+   ```
+
+   ![MaaS LLM Katan Simulator Models](../content/modules/ROOT/assets/images/23-maas-llm-katan-simluator.png)
+
+   **Path-based routing.** Encode the model in the URL path as
+   `${HOST}/<namespace>/<model>/v1/chat/completions`. This is useful for debugging (each model
+   has a distinct URL) but couples the client to the cluster's namespace layout:
+
+   ```bash
+   for model in sim-openai sim-anthropic sim-azure-openai sim-bedrock sim-vertex-openai; do
+     echo "--- ${model} ---"
+     curl -sSk "${HOST}/llm-katan/${model}/v1/chat/completions" \
+       -H "Authorization: Bearer ${SIM_KEY}" \
+       -H "Content-Type: application/json" \
+       -d "{\"model\":\"${model}\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}" \
+       | jq -Rr '(fromjson? | .choices[0].message.content // .content[0].text) // .'
+   done
+   ```
+
+   > [!NOTE]
+   > Each provider echoes back in its own API's native response schema. OpenAI-format
+   > providers (`sim-openai`, `sim-azure-openai`, `sim-bedrock`) return the text under
+   > `.choices[0].message.content`, while `sim-anthropic` uses the Anthropic Messages
+   > shape (`.content[0].text`). The `jq` filter above handles both, and reads the body
+   > raw first (`fromjson?`) so a non-JSON error body prints as text.
+
+### Verify
+
+- Each provider returns a `200` response with an echo of the input message.
+- All five simulator models appear in **Gen AI studio -> AI asset endpoints** in the RHOAI
+  dashboard.
+
+  1. Open the llm-katan live dashboard in your browser to see the request/response detail for every call that
+     flowed through the simulator:
+
+     ```bash
+     export CLUSTER_DOMAIN=$(oc get ingresses.config.openshift.io cluster -o jsonpath='{.spec.domain}')
+     echo "https://sim-dashboard-llm-katan.${CLUSTER_DOMAIN}/dashboard"
+     ```
+
+     You will need to rerun the curl loop above to see the request/response detail in the dashboard.
+
+  1. The dashboard shows per-provider request counts, token consumption, response times, and a
+     live event stream (via WebSocket) of every request the simulator processes. It updates in
+     real time — run the Exercise 2 curl loop again and watch the counters increment. You can drill
+     down to the individual request details by clicking on the request in the dashboard.
+
+     You can also query the stats programmatically:
+
+     ```bash
+     curl -sSk "https://sim-dashboard-llm-katan.${CLUSTER_DOMAIN}/stats" | jq .
+     ```
+
+     ![MaaS LLM Katan Dashboard](../content/modules/ROOT/assets/images/24-maas-llm-katan-dashboard1.png)
+
+     ![MaaS LLM Katan Dashboard Details](../content/modules/ROOT/assets/images/25-maas-llm-katan-dashboard2.png)
+
+## Exercise 3: View simulator metrics in the Observability dashboard
+
+The llm-katan simulator exposes native Prometheus metrics at `/metrics` on the same
+port as its API. The chart deploys a `ServiceMonitor` labelled
+`monitoring.opendatahub.io/scrape: "true"`, which is picked up by the RHOAI
+OpenTelemetry data-science collector Target Allocator. Metrics flow:
+
+```
+llm-katan pod /metrics  →  OTel collector (data-science)
+  →  data-science Prometheus  →  data-science-prometheus-datasource (Perses)
+```
+
+1. Apply the External Models dashboard manifest (deployed alongside the chart but
+   in a different namespace):
+
+   ```bash
+   oc apply -f manifests/05-maas/perses-dashboard-external-models.yaml
+   ```
+
+1. In the RHOAI dashboard go to **Observe & monitor → Dashboard**.
+   A new **External Models** tab appears alongside Cluster, Models, LLM Traffic, etc.
+
+   ![MaaS LLM Katan External Models Dashboard](../content/modules/ROOT/assets/images/49-llm-katan-external-model-dashboard.png)
+
+1. Fire the Exercise 2 curl loop to generate some traffic. You should see:
+   - **Lifetime requests** — total requests since the simulator started (persisted across pod restarts)
+   - **Requests/s by provider** — per-provider breakdown (`openai`, `anthropic`, `azure_openai`, `vertexai (openai-compat)`, `bedrock`)
+   - **Token throughput** — prompt and completion token rates
+   - **Avg response time** — rolling average over the last 1000 requests
+
+The token counters in this dashboard reset on pod restart. For durable token accounting
+(which survives restarts and tracks by API key) use the **Usage** tab, which draws from
+the MaaS gateway's Limitador subscription counters.
+
+> [!NOTE]
+> **Why only four provider series?**
+>
+> The `provider` label in the simulator's metrics reflects the wire format the sim actually
+> receives, not the MaaS provider type declared in the `ExternalModel`. The four high-level
+> providers (OpenAI, Anthropic, Azure OpenAI, Bedrock) all reach the sim via the MaaS
+> gateway in their respective wire formats — but Bedrock calls arrive at the sim's
+> `/v1/chat/completions` endpoint in OpenAI format (the gateway abstracts the format), so
+> the sim classifies them as `openai`. Only `sim-vertex-openai` gets its own label
+> (`vertexai (openai-compat)`) because it is authored as a low-level inference
+> `ExternalProvider` with a distinct URL path that the sim recognises as its Vertex AI
+> handler. In practice this means the `openai` series represents both `sim-openai` and
+> `sim-bedrock` traffic combined.
+
+### Known caveats
+
+> [!NOTE]
+> **External models appear in Usage only — not in LLM Traffic / LLM Performance / Models**
+>
+> In the Observability dashboard (**Observe & monitor → Dashboard**), the sim models appear
+> under the **Usage** tab (MaaS subscription token counters, tracked at the gateway layer) but
+> are absent from the **LLM Traffic**, **LLM Performance**, and **Models** tabs. Those tabs query
+> KServe and vLLM pod metrics (`kserve_vllm:*`, `inference_model_request_*`) which only exist
+> for locally-served `LLMInferenceService` workloads with a vLLM sidecar. The sim models are
+> an external echo server with no vLLM — so no pod metrics are scraped. This is expected
+> behaviour: **Usage** is the right place to observe external model consumption.
+
+## Module summary
+
+**What you accomplished:**
+
+- Deployed the llm-katan echo simulator in-cluster — a single lightweight pod that mimics OpenAI, Anthropic, Azure OpenAI, Bedrock, and Vertex AI, with no real provider API keys or external internet access
+- Published the simulator models through the MaaS catalog with `MaaSModelRef`, a `MaaSSubscription`, and a `MaaSAuthPolicy` — the same governance pattern as locally-served models in Module 5
+- Called every provider through the MaaS gateway with a single API key, in both body-based (model in the JSON body) and path-based (model in the URL) routing modes, and watched per-provider request counts and token consumption in the dashboards
+
+**Key takeaways:**
+
+- External models get identical governance to locally-served models — API keys, subscriptions, rate limits, and telemetry are all enforced at the MaaS gateway regardless of where the model actually runs
+- Provider credentials travel in a labelled `Secret` that the payload processor injects into upstream requests — swapping the simulator for a real provider only changes the Secret value and the endpoint
+- In RHOAI 3.5+ the high-level `maas.opendatahub.io` `ExternalModel` CR expands into the low-level provider/model resources automatically, but Vertex AI needs the low-level form — its templated request path requires provider `config` that the high-level CRD has no field for
+- External model consumption lands in the **Usage** tab of the Observability dashboard — the **LLM Traffic** and **LLM Performance** tabs query vLLM pod metrics that external models don't produce
+
+**Next steps:**
+
+To point this workflow at a real provider, replace the dummy Secret value with the real API key and update the endpoint — everything else (gateway, governance, telemetry) is unchanged. Continue to [Module 6](module-06-llmd-scaling.md) to add autoscaling: deploy `Granite-3.3-2B-Instruct` as an llm-d `LLMInferenceService` and configure a KEDA `ScaledObject` that scales on vLLM queue depth.
+
+## References
+
+- Red Hat product documentation:
+  - [Govern LLM access with Models-as-a-Service](https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/3.5/html/govern_llm_access_with_models-as-a-service/index) (external models)
+- Reference code:
+  - [redhat-et/llm-katan](https://github.com/redhat-et/llm-katan) (echo simulator)
+  - [opendatahub-io/models-as-a-service](https://github.com/opendatahub-io/models-as-a-service) (upstream)
+
+---
+
+[← Module 5: MaaS Governance](module-05-maas-governance.md) | [Index](README.md) | [Module 6: Scaling llm-d →](module-06-llmd-scaling.md)
