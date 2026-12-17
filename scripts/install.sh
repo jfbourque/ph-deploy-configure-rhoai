@@ -909,12 +909,14 @@ wait_ns_gone() { # <timeout-seconds> <namespace>...
     echo "  waiting for namespaces to be deleted:${left:+ }${left}"; sleep 15; t=$((t+15))
   done
   [ -z "$left" ] && return 0
+  remove_stale_webhooks   # a webhook pointing into a terminating namespace would reject the patches below
   for n in $(terminating_ns $left); do force_finalize_ns "$n"; done
   t=0; while left=$(existing_ns "$@"); [ -n "$left" ] && [ "$t" -lt 120 ]; do sleep 10; t=$((t+10)); done
   [ -z "$left" ] || warn "namespaces still present: ${left} (check: oc get ns <name> -o yaml)"
 }
-# Delete webhook configurations whose services live in namespaces that no longer exist (left behind by
-# operators; with failurePolicy Fail they block API calls and namespace deletion).
+# Delete webhook configurations whose services live only in workshop namespaces that are gone or
+# terminating (left behind by operators; with failurePolicy Fail they block API calls and namespace
+# deletion). Webhooks for services in Active or non-workshop namespaces are kept.
 remove_stale_webhooks() {
   local k name svcns alive ns
   for k in validatingwebhookconfiguration mutatingwebhookconfiguration; do
@@ -1026,6 +1028,9 @@ EOF
   local rhoai_ns="redhat-ods-applications redhat-ods-monitoring rhods-notebooks rhoai-model-registries
     models-as-a-service ai-tenants redhat-ai-gateway-infra"
   run oc delete namespace $rhoai_ns --ignore-not-found --wait=false
+  # Deleting the DSC removes the KServe/ODH webhook pods, but RHOAI's webhook configurations stay and
+  # (failurePolicy Fail) reject the deletion of the remaining objects: remove them before waiting.
+  remove_stale_webhooks
   wait_ns_gone 300 $rhoai_ns
   remove_operator redhat-ods-operator rhods-operator no
   run oc delete namespace redhat-ods-operator --ignore-not-found --wait=false
