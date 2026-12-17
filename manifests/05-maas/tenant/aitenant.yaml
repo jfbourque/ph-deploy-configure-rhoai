@@ -1,0 +1,14 @@
+# Default MaaS tenant (RHOAI 3.5). The maas-controller does not create it on its own: until an
+# AITenant exists, the DataScienceCluster reports "default AITenant not yet created", the
+# models-as-a-service namespace does not exist, and MaaS subscriptions cannot be created.
+# Creating this AITenant makes the controller create the models-as-a-service namespace, the
+# default-tenant MaasTenantConfig and the tenant's maas-api, bound to the MaaS gateway.
+# Apply it only if `oc get aitenant -A` is empty (pre-provisioned clusters may already have one).
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: AITenant
+metadata:
+  name: models-as-a-service        # tenant name = the tenant namespace the controller creates
+  namespace: ai-tenants
+spec:
+  gateway:
+    name: maas-default-gateway     # in openshift-ingress (the controller's --gateway-namespace)

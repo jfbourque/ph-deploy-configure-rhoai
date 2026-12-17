@@ -9,5 +9,6 @@ kind: Kustomization
 # CRD registration and fails with "no matches for kind Kuadrant". Module 5
 # applies it separately once the CSVs are Succeeded.
 resources:
+  - cert-manager-operatorgroup.yaml
   - cert-manager-subscription.yaml
   - connectivity-link-subscription.yaml

@@ -1,0 +1,11 @@
+# OperatorGroup for the cert-manager Operator (AllNamespaces install mode, the default in the Red Hat
+# cert-manager documentation). Without one, OLM never resolves the Subscription and the install waits
+# forever. A namespace must have exactly ONE OperatorGroup: if cert-manager-operator already has one
+# (common on pre-provisioned clusters), skip this file — scripts/install.sh does that automatically.
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: cert-manager-operator
+  namespace: cert-manager-operator
+spec:
+  upgradeStrategy: Default

@@ -1,0 +1,7 @@
+# Default MaaS tenant (Module 5, Exercise 3c). Apply only if no AITenant exists yet.
+#   oc get aitenant -A || oc apply -k manifests/05-maas/tenant
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - aitenant.yaml

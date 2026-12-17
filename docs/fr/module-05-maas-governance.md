@@ -443,6 +443,18 @@ La pile d'observabilité étant saine, activons MaaS dans la plateforme et affic
    > [!NOTE]
    > Cette étape est propre à cet environnement de lab, dans lequel le réseau des pods ne peut pas atteindre la VIP d'ingress externe du cluster. En production, le pod `maas-ui` résoudrait normalement le nom d'hôte de la passerelle.
 
+1. Créez le tenant MaaS par défaut si le cluster n'en a pas encore. Models-as-a-Service a besoin d'un `AITenant` :
+   à partir de celui-ci, le contrôleur crée le namespace `models-as-a-service` (où se trouvent les abonnements),
+   la configuration `default-tenant` et le service d'API du tenant. Tant qu'il n'existe pas, le DSC signale
+   `default AITenant not yet created` :
+
+   ```bash
+   oc get aitenant -A
+   # Only if the command above returns nothing:
+   oc apply -k manifests/05-maas/tenant
+   oc wait --for=condition=ModelsAsAServiceReady datasciencecluster/default-dsc --timeout=10m
+   ```
+
 ### Vérification
 
 - Le monitoring est prêt : `default-monitoring` indique `True` et le `data-science-monitoringstack`
@@ -666,7 +678,7 @@ de jetons.
   # The subscription and auth policy land in the tenant namespace.
   oc get maassubscription,maasauthpolicy -n models-as-a-service
   ```
-- Le contrôleur MaaS a provisionné automatiquement le tenant par défaut : un `AITenant` nommé
+- Le tenant par défaut (exercice 3c) est prêt : un `AITenant` nommé
   `models-as-a-service` qui possède le namespace dans lequel sont créés votre abonnement et votre stratégie d'authentification,
   le service `maas-api` propre au tenant et le raccordement authentification/limitation de débit à `maas-default-gateway` :
 
@@ -675,7 +687,7 @@ de jetons.
   ```
 
   > [!NOTE]
-  > `AITenant` est l'objet de multi-tenancy de Models-as-a-Service (Technology Preview). Une CR = un tenant : le contrôleur crée le namespace du tenant, déploie le service d'API propre au tenant et le rattache à la passerelle ; la passerelle et le fournisseur d'identité sont des prérequis externes. Ce lab utilise le tenant par défaut : il n'y a donc rien à créer ; des tenants supplémentaires isolent les uns des autres les modèles, les clés d'API et les données d'utilisation. * Les ressources de télémétrie listent `latency-per-subscription` et `maas-telemetry` :
+  > `AITenant` est l'objet de multi-tenancy de Models-as-a-Service (Technology Preview). Une CR = un tenant : le contrôleur crée le namespace du tenant, déploie le service d'API propre au tenant et le rattache à la passerelle ; la passerelle et le fournisseur d'identité sont des prérequis externes. Ce lab utilise le tenant par défaut (créé à l'exercice 3c s'il manquait) ; des tenants supplémentaires isolent les uns des autres les modèles, les clés d'API et les données d'utilisation. * Les ressources de télémétrie listent `latency-per-subscription` et `maas-telemetry` :
 
   ```bash
   oc get telemetry,telemetrypolicy -n openshift-ingress

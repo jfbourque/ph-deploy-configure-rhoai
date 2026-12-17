@@ -604,6 +604,16 @@ step_maas() {
     warn "OGXReady=False — if the message mentions an immutable spec.selector: oc delete deployment ogx-k8s-operator-controller-manager -n redhat-ods-applications"
   oc get monitoring default-monitoring -o jsonpath='Monitoring Ready: {.status.conditions[?(@.type=="Ready")].status}{"\n"}'
 
+  # Default MaaS tenant: RHOAI 3.5 does not create it; without it there is no models-as-a-service
+  # namespace and the subscriptions below fail. Pre-provisioned clusters may already have one.
+  until oc get crd aitenants.maas.opendatahub.io >/dev/null 2>&1; do sleep 5; done
+  if [ -z "$(oc get aitenants.maas.opendatahub.io -A -o name 2>/dev/null)" ]; then
+    log "Module 5 Ex3c: default MaaS tenant"
+    oc apply -k manifests/05-maas/tenant
+  fi
+  until oc get ns models-as-a-service >/dev/null 2>&1; do echo "waiting for the models-as-a-service tenant namespace..."; sleep 10; done
+  oc wait --for=condition=ModelsAsAServiceReady datasciencecluster/default-dsc --timeout=10m
+
   log "Module 5 Ex4: LLMInferenceService ${CPU_NAME}-maas (CPU image)"
   oc apply -k manifests/05-maas/model${CPU_SFX} -n "$PROJECT"
   oc wait --for=condition=Ready llminferenceservice/"${CPU_NAME}-maas" -n "$PROJECT" --timeout=15m
