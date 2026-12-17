@@ -1,0 +1,16 @@
+# OPTIONAL GPU MODEL (large non-Hopper GPU, >= 40 GB: A100, L40S, Blackwell...) — Gemma 4 26B-A4B
+# through MaaS, FP8 build with a 32K context and the nvidia-gpu hardware profile. Apply INSTEAD of
+# ../model-gemma (24 GB GPUs) or ../model-gemma-h100 (Hopper):
+#   oc apply -k manifests/05-maas/model-gemma-large -n rhoai-deploy
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../model-gemma
+
+patches:
+  - path: llminferenceservice-large-patch.yaml
+    target:
+      group: serving.kserve.io
+      kind: LLMInferenceService
+      name: gemma-4-26b-a4b-maas

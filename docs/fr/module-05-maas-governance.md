@@ -1032,7 +1032,7 @@ modèles RHOAI et la même image vLLM CUDA que l'`InferenceService` GPU.
          - name: main
            image: registry.redhat.io/rhaii/vllm-cuda-rhel9@sha256:b75c...                   # <4>
    ```
-   - `<1>` Version NVFP4 (environ 16 Go), dimensionnée pour les GPU de 24 Go comme le L4. Sur H100, appliquez plutôt `manifests/05-maas/model-gemma-h100` (version FP8, contexte de 32K, profil `nvidia-h100`).
+   - `<1>` Version NVFP4 (environ 16 Go), dimensionnée pour les GPU de 24 Go comme le L4. Sur les GPU de 40 Go ou plus, appliquez plutôt `manifests/05-maas/model-gemma-h100` (H100) ou `manifests/05-maas/model-gemma-large` (A100, L40S) : version FP8, contexte de 32K.
    - `<2>` L'identifiant de modèle OpenAI que les clients envoient.
    - `<3>` Rattache le modèle à la passerelle MaaS, comme le modèle CPU de l'Exercice 4.
    - `<4>` L'image vLLM CUDA du `vllm-cuda-runtime-template` de RHOAI 3.5.

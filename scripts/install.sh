@@ -11,8 +11,8 @@
 #   scripts/install.sh                          # list steps
 #   scripts/install.sh preflight gpu rhoai      # run selected steps in order
 #   scripts/install.sh all                      # run every non-optional step in order
-#   scripts/install.sh default                  # full workshop: Granite on CPU + Gemma on GPU (H100 builds
-#                                      # on Hopper nodes), incl. MaaS, llm-d and LiteLLM
+#   scripts/install.sh default                  # full workshop: Granite on CPU + the GPU configuration that
+#                                      # matches the detected GPU, incl. MaaS, llm-d and LiteLLM
 #   scripts/install.sh clean                    # DELETE everything the workshop installed (asks to confirm;
 #                                      # CONFIRM=yes to skip, CLEAN_DRY_RUN=yes to preview,
 #                                      # CLEAN_CRDS=yes to also delete the operators' CRDs)
@@ -145,7 +145,51 @@ apply_olm() {
 gpu_total() { # schedulable nvidia.com/gpu across nodes
   oc get nodes -o json | jq '[.items[] | select(.spec.unschedulable != true) | .status.allocatable["nvidia.com/gpu"] // "0" | tonumber] | add // 0'
 }
-has_hopper() { oc get nodes -l nvidia.com/gpu.family=hopper -o name 2>/dev/null | grep -q .; }
+# GPU detection from GPU Feature Discovery labels (available once the gpu step has run). Uses the node
+# with the largest GPU. Memory is per device (a MIG slice reports its slice memory). Sets:
+#   GPU_COUNT GPU_PRODUCT GPU_MEM_MIB GPU_FAMILY GPU_TIER
+#   GPU_ISVC_DIR  InferenceService overlay for the GPU model (vllm-gpu)
+#   GPU_MAAS_DIR  MaaS LLMInferenceService overlay for Gemma (maas-gpu), empty if Gemma does not fit
+detect_gpu() {
+  GPU_COUNT=$(gpu_total 2>/dev/null || echo 0); GPU_PRODUCT=none; GPU_MEM_MIB=0; GPU_FAMILY=none
+  if [ "$GPU_COUNT" -gt 0 ]; then
+    read -r GPU_PRODUCT GPU_MEM_MIB GPU_FAMILY <<<"$(oc get nodes -l nvidia.com/gpu.present=true -o json | jq -r '
+      [.items[] | select(.spec.unschedulable != true) | .metadata.labels
+       | {p: (.["nvidia.com/gpu.product"] // "unknown"), m: ((.["nvidia.com/gpu.memory"] // "0") | tonumber),
+          f: (.["nvidia.com/gpu.family"] // "unknown")}] | max_by(.m) // {p:"unknown",m:0,f:"unknown"} | "\(.p) \(.m) \(.f)"')"
+  fi
+  if [ "$GPU_COUNT" -eq 0 ]; then
+    GPU_TIER=none;   GPU_ISVC_DIR="";                                   GPU_MAAS_DIR=""
+  elif [ "$GPU_MEM_MIB" -eq 0 ]; then
+    warn "GPU memory unknown (no nvidia.com/gpu.memory label) — assuming a 24 GB-class GPU"
+    GPU_TIER=24gb;   GPU_ISVC_DIR=manifests/04-vllm/gemma-4-26b-gpu;    GPU_MAAS_DIR=manifests/05-maas/model-gemma
+  elif [ "$GPU_MEM_MIB" -lt 20000 ]; then
+    # Gemma NVFP4 needs ~16 GB of weights plus KV cache: too big. Serve the small Granite model.
+    GPU_TIER=small;  GPU_ISVC_DIR=manifests/04-vllm/granite-33-2b-gpu;  GPU_MAAS_DIR=""
+  elif [ "$GPU_MEM_MIB" -lt 40000 ]; then
+    GPU_TIER=24gb;   GPU_ISVC_DIR=manifests/04-vllm/gemma-4-26b-gpu;    GPU_MAAS_DIR=manifests/05-maas/model-gemma
+  elif [ "$GPU_FAMILY" = hopper ]; then
+    GPU_TIER=hopper; GPU_ISVC_DIR=manifests/04-vllm/gemma-4-26b-h100;   GPU_MAAS_DIR=manifests/05-maas/model-gemma-h100
+  else
+    GPU_TIER=large;  GPU_ISVC_DIR=manifests/04-vllm/gemma-4-26b-gpu-large; GPU_MAAS_DIR=manifests/05-maas/model-gemma-large
+  fi
+}
+describe_gpu() {
+  local what
+  case "$GPU_TIER" in
+    none)   what="no NVIDIA GPU — CPU workshop only, GPU model steps skipped" ;;
+    small)  what="< 20 GB per GPU — Gemma does not fit; small Granite 3.3 2B GPU model, no Gemma in MaaS" ;;
+    24gb)   what="20-39 GB per GPU — Gemma NVFP4, 8K context, nvidia-gpu profile" ;;
+    hopper) what="Hopper >= 40 GB — Gemma FP8 (native), 32K context, nvidia-h100 profile" ;;
+    large)  what=">= 40 GB, non-Hopper — Gemma FP8, 32K context, nvidia-gpu profile" ;;
+  esac
+  echo "GPU: count=${GPU_COUNT} product=${GPU_PRODUCT} memory=${GPU_MEM_MIB}MiB family=${GPU_FAMILY} -> tier=${GPU_TIER}"
+  echo "     ${what}"
+  [ -n "$GPU_ISVC_DIR" ] && echo "     InferenceService overlay: ${GPU_ISVC_DIR}"
+  [ -n "$GPU_MAAS_DIR" ] && echo "     MaaS overlay:             ${GPU_MAAS_DIR}"
+  return 0
+}
+step_gpu_detect() { log "GPU detection"; detect_gpu; describe_gpu; }
 
 gpu_nodes() { # nodes NFD labelled with an NVIDIA (vendor 10de) PCI device
   oc get nodes -o json | jq -r '.items[] | select(.metadata.labels | keys | any(test("^feature.node.kubernetes.io/pci-[0-9a-f_]*10de.present$"))) | .metadata.name'
@@ -399,11 +443,8 @@ step_vllm_gpu() {
     warn "No schedulable NVIDIA GPU — skipping the GPU model (vllm-gpu)"; return 0
   fi
   if [ -z "$dir" ]; then
-    if has_hopper; then
-      dir=manifests/04-vllm/gemma-4-26b-h100   # FP8, 32K context (native FP8 on Hopper)
-    else
-      dir=manifests/04-vllm/gemma-4-26b-gpu    # NVFP4, 8K context (fits 24 GB GPUs)
-    fi
+    detect_gpu; describe_gpu
+    dir=$GPU_ISVC_DIR
   fi
   isvc=$(oc kustomize "$dir" | oc apply --dry-run=client -o json -f - | jq -r '[(if .kind=="List" then .items[] else . end) | select(.kind=="InferenceService")][0].metadata.name')
   log "GPU: ${isvc} on vLLM CUDA (${dir})"
@@ -686,6 +727,13 @@ step_maas_gpu() {
   local total used
   total=$(oc get nodes -o json | jq '[.items[] | select(.spec.unschedulable != true) | .status.allocatable["nvidia.com/gpu"] // "0" | tonumber] | add // 0')
   [ "$total" -gt 0 ] || { warn "No schedulable NVIDIA GPU — skipping (run the gpu step first)"; return 0; }
+  # Pick the Gemma build for the detected GPU (or GPU_MAAS_MODEL_DIR); skip if Gemma does not fit.
+  local mdir=${GPU_MAAS_MODEL_DIR:-}
+  if [ -z "$mdir" ]; then
+    detect_gpu; describe_gpu
+    mdir=$GPU_MAAS_DIR
+    [ -n "$mdir" ] || { warn "GPU too small for Gemma (tier ${GPU_TIER}) — skipping maas-gpu"; return 0; }
+  fi
   used=$(oc get pods -A -o json | jq '[.items[] | select(.status.phase=="Running" or .status.phase=="Pending") | select((.metadata.name | startswith("gemma-4-26b-a4b-maas")) | not) | .spec.containers[].resources.limits["nvidia.com/gpu"] // "0" | tonumber] | add // 0')
   if [ "$total" -le "$used" ] && oc get inferenceservice gemma-4-26b-a4b -n "$PROJECT" >/dev/null 2>&1; then
     warn "No free GPU — stopping the Gemma InferenceService so MaaS can use the GPU."
@@ -694,11 +742,6 @@ step_maas_gpu() {
     oc wait --for=delete pod -l serving.kserve.io/inferenceservice=gemma-4-26b-a4b -n "$PROJECT" --timeout=5m || true
   fi
   ensure_gpu_profiles
-  # FP8 / 32K context / nvidia-h100 profile on Hopper GPUs; NVFP4 / 8K / nvidia-gpu otherwise.
-  local mdir=${GPU_MAAS_MODEL_DIR:-}
-  if [ -z "$mdir" ]; then
-    if has_hopper; then mdir=manifests/05-maas/model-gemma-h100; else mdir=manifests/05-maas/model-gemma; fi
-  fi
   echo "Gemma MaaS model: ${mdir}"
   oc apply -k "$mdir" -n "$PROJECT"
   # Single GPU: a changed LLMInferenceService cannot roll (the old pod keeps the GPU until the new
@@ -951,26 +994,37 @@ EOF
 }
 
 # -----------------------------------------------------------------------------
-# default — the full workshop with Granite on CPU and Gemma on GPU (H100 builds on Hopper GPUs).
-STEPS_DEFAULT=(preflight gpu gpu-validate rhoai serving vllm-cpu vllm-gpu maas maas-test maas-gpu llmd litellm litellm-test)
-default_profile() {
+# default — the full workshop: Granite on CPU, plus the GPU configuration that matches the detected GPU.
+# The GPU stack is installed first, because GPU type and memory are only known (as GPU Feature
+# Discovery node labels) once the driver stack runs.
+step_default() {
   CPU_MODEL=granite; set_cpu_model
-  local n; n=$(gpu_total 2>/dev/null || echo 0)
-  if [ "$n" -eq 1 ]; then
-    # One GPU cannot hold both the Gemma InferenceService and the MaaS LLMInferenceService.
-    warn "default: single GPU — Gemma is served through MaaS only (maas-gpu); skipping vllm-gpu"
-    local kept=() st
-    for st in "${STEPS_DEFAULT[@]}"; do [ "$st" = vllm-gpu ] || kept+=("$st"); done
-    STEPS_DEFAULT=("${kept[@]}")
-  fi
-  if has_hopper; then
-    log "default: Granite 3.3 2B on CPU + Gemma 4 26B-A4B FP8 on H100 (Hopper detected)"
-  elif [ "$(gpu_total)" -gt 0 ]; then
-    warn "default: no H100 (Hopper) GPU found — Gemma uses the generic NVIDIA GPU builds (NVFP4, 8K context)"
-  else
-    warn "default: no NVIDIA GPU found yet — the gpu step installs the GPU stack only if NFD finds an NVIDIA device;"
-    warn "         otherwise the GPU model steps are skipped and the CPU workshop runs alone"
-  fi
+  step_preflight
+  step_gpu
+  log "default: GPU detection"
+  detect_gpu; describe_gpu
+  [ "$GPU_TIER" = none ] || step_gpu_validate
+  step_rhoai
+  step_serving
+  step_vllm_cpu
+  case "$GPU_TIER" in
+    none) ;;
+    small)
+      GPU_MODEL_DIR=$GPU_ISVC_DIR step_vllm_gpu ;;
+    *)
+      if [ "$GPU_COUNT" -ge 2 ]; then
+        GPU_MODEL_DIR=$GPU_ISVC_DIR step_vllm_gpu
+      else
+        # One GPU cannot hold both Gemma deployments: serve it through MaaS (also reachable via LiteLLM).
+        warn "default: single GPU — Gemma is served through MaaS only; skipping the Gemma InferenceService"
+      fi ;;
+  esac
+  step_maas
+  step_maas_test
+  if [ -n "$GPU_MAAS_DIR" ]; then GPU_MAAS_MODEL_DIR=$GPU_MAAS_DIR step_maas_gpu; fi
+  step_llmd
+  step_litellm
+  step_litellm_test
 }
 
 # -----------------------------------------------------------------------------
@@ -999,14 +1053,16 @@ Steps (run in this order):
                     includes Qwen and/or Gemma entries only if those models are deployed)
   litellm-test      Module 7: call every deployed model through LiteLLM (optional)
   all               ${STEPS_ALL[*]}
-  default           Granite (CPU) + Gemma (GPU, H100 builds on Hopper): ${STEPS_DEFAULT[*]}
+  default           full workshop: Granite on CPU + the GPU configuration for the detected GPU
+                    (none -> CPU only; <20GB -> small Granite GPU model; 20-39GB -> Gemma NVFP4 8K;
+                    >=40GB Hopper -> Gemma FP8 32K + nvidia-h100; >=40GB other -> Gemma FP8 32K)
+  gpu-detect        show the detected GPU and the configuration default would apply (read-only)
   clean             DELETE everything the workshop installed (CONFIRM=yes, CLEAN_DRY_RUN=yes, CLEAN_CRDS=yes)
 EOF
 }
 
 [ $# -eq 0 ] && { usage; exit 0; }
 [ "$1" = all ] && set -- "${STEPS_ALL[@]}"
-if [ "$1" = default ]; then default_profile; set -- "${STEPS_DEFAULT[@]}"; fi
 for s in "$@"; do
   fn="step_${s//-/_}"
   declare -F "$fn" >/dev/null || { echo "unknown step: $s"; usage; exit 1; }

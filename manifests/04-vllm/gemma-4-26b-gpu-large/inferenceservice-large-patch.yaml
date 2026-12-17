@@ -1,0 +1,15 @@
+# JSON6902 patch: only the model build, display name and vLLM args change (nvidia-gpu profile kept).
+- op: replace
+  path: /metadata/annotations/openshift.io~1display-name
+  value: "Gemma 4 26B-A4B-it FP8 (GPU >= 40 GB)"
+- op: replace
+  path: /spec/predictor/model/storageUri
+  value: "oci://registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-fp8-dynamic:3.0"
+- op: replace
+  path: /spec/predictor/model/args
+  value:
+    - "--max-model-len=32768"
+    - "--gpu-memory-utilization=0.90"
+    - "--max-num-seqs=32"
+    - '--limit-mm-per-prompt={"image":0,"audio":0}'
+    - "--enable-force-include-usage"
