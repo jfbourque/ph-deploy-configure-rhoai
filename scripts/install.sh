@@ -882,6 +882,69 @@ remove_operator() { # <namespace> <subscription> [delete-namespace: yes|no]
   [ "$delns" = yes ] && run oc delete namespace "$ns" --ignore-not-found --wait=false
   return 0
 }
+# Namespaces created by the workshop / RHOAI (used by clean and by the default pre-check).
+WORKSHOP_NAMESPACES="litellm rhoai-deploy llm-katan kuadrant-system redhat-ods-applications redhat-ods-monitoring
+  redhat-ods-operator rhods-notebooks rhoai-model-registries models-as-a-service ai-tenants redhat-ai-gateway-infra
+  openshift-keda openshift-lws-operator openshift-jobset-operator openshift-cluster-observability-operator
+  openshift-opentelemetry-operator cert-manager-operator cert-manager nvidia-gpu-operator openshift-nfd"
+existing_ns() { local n out=""; for n in "$@"; do oc get ns "$n" >/dev/null 2>&1 && out="$out $n"; done; echo $out; }
+terminating_ns() { local n out=""; for n in "$@"; do [ "$(oc get ns "$n" -o jsonpath='{.status.phase}' 2>/dev/null)" = Terminating ] && out="$out $n"; done; echo $out; }
+# Clear finalizers on every object left in a namespace (only used when its controllers are gone and the
+# namespace is stuck Terminating).
+force_finalize_ns() { # <namespace>
+  local ns=$1 r o
+  warn "namespace ${ns} is stuck terminating — clearing finalizers of objects whose controllers are gone"
+  for r in $(oc api-resources --verbs=list --namespaced -o name 2>/dev/null); do
+    for o in $(oc get "$r" -n "$ns" -o json 2>/dev/null | jq -r '.items[]? | select((.metadata.finalizers // []) | length > 0) | "\(.kind)/\(.metadata.name)"'); do
+      run oc patch "$r" "${o#*/}" -n "$ns" --type merge -p '{"metadata":{"finalizers":null}}'
+    done
+  done
+}
+# Wait until the namespaces are gone; after <timeout> seconds, force-finalize the ones still terminating.
+wait_ns_gone() { # <timeout-seconds> <namespace>...
+  local timeout=$1; shift
+  [ "${CLEAN_DRY_RUN:-}" = yes ] && { echo "  [dry-run] wait for namespaces to be deleted: $*"; return 0; }
+  local t=0 left n
+  while left=$(existing_ns "$@"); [ -n "$left" ] && [ "$t" -lt "$timeout" ]; do
+    echo "  waiting for namespaces to be deleted:${left:+ }${left}"; sleep 15; t=$((t+15))
+  done
+  [ -z "$left" ] && return 0
+  for n in $(terminating_ns $left); do force_finalize_ns "$n"; done
+  t=0; while left=$(existing_ns "$@"); [ -n "$left" ] && [ "$t" -lt 120 ]; do sleep 10; t=$((t+10)); done
+  [ -z "$left" ] || warn "namespaces still present: ${left} (check: oc get ns <name> -o yaml)"
+}
+# Delete webhook configurations whose services live in namespaces that no longer exist (left behind by
+# operators; with failurePolicy Fail they block API calls and namespace deletion).
+remove_stale_webhooks() {
+  local k name svcns alive ns
+  for k in validatingwebhookconfiguration mutatingwebhookconfiguration; do
+    oc get "$k" -o json 2>/dev/null | jq -r '.items[] | "\(.metadata.name) \([.webhooks[]?.clientConfig.service.namespace | select(.)] | unique | join(","))"' \
+      | while read -r name svcns; do
+          [ -n "$svcns" ] || continue
+          alive=no
+          for ns in ${svcns//,/ }; do
+            case " $(echo $WORKSHOP_NAMESPACES) " in *" $ns "*) ;; *) alive=yes ;; esac   # not ours: keep
+            [ "$(oc get ns "$ns" -o jsonpath='{.status.phase}' 2>/dev/null)" = Active ] && alive=yes
+          done
+          [ "$alive" = yes ] || run oc delete "$k" "$name" --ignore-not-found
+        done
+  done
+}
+# default/install pre-check: a namespace still terminating from a previous clean blocks RHOAI.
+wait_terminating_workshop_ns() {
+  local left t=0
+  left=$(terminating_ns $WORKSHOP_NAMESPACES)
+  [ -n "$left" ] || return 0
+  warn "namespaces from a previous clean are still terminating:${left}"
+  while left=$(terminating_ns $WORKSHOP_NAMESPACES); [ -n "$left" ] && [ "$t" -lt 600 ]; do
+    echo "  waiting:${left}"; sleep 15; t=$((t+15))
+  done
+  if [ -n "$left" ]; then
+    warn "still terminating after 10 min:${left} — run 'scripts/install.sh clean' again to finish the cleanup"
+    exit 1
+  fi
+}
+
 step_clean() {
   log "CLEAN: delete everything installed by the workshop on $(oc whoami --show-server)"
   cat <<EOF
@@ -948,24 +1011,35 @@ EOF
     warn "cluster-monitoring-config has other settings (or is absent) — leaving it; set enableUserWorkload: false yourself if wanted"
   fi
 
-  log "clean 4/8: KEDA, LeaderWorkerSet, JobSet, observability operators"
+  # RHOAI goes BEFORE the operators below: its controllers (MaaS, KServe) and the Cluster Observability
+  # Operator must still be running to process the finalizers of the objects they manage.
+  log "clean 4/8: Red Hat OpenShift AI (while its controllers and the observability operators still run)"
+  run oc delete -k manifests/00-gpu/hardware-profiles --ignore-not-found
+  if oc get crd aitenants.maas.opendatahub.io >/dev/null 2>&1; then
+    run oc delete aitenants.maas.opendatahub.io --all -A --ignore-not-found --timeout=3m
+  fi
+  if oc get crd maastenantconfigs.maas.opendatahub.io >/dev/null 2>&1; then
+    run oc delete maastenantconfigs.maas.opendatahub.io --all -A --ignore-not-found --timeout=3m
+  fi
+  run oc delete datasciencecluster --all --ignore-not-found --timeout=10m
+  run oc delete dscinitialization --all --ignore-not-found --timeout=10m
+  local rhoai_ns="redhat-ods-applications redhat-ods-monitoring rhods-notebooks rhoai-model-registries
+    models-as-a-service ai-tenants redhat-ai-gateway-infra"
+  run oc delete namespace $rhoai_ns --ignore-not-found --wait=false
+  wait_ns_gone 300 $rhoai_ns
+  remove_operator redhat-ods-operator rhods-operator no
+  run oc delete namespace redhat-ods-operator --ignore-not-found --wait=false
+  # RHOAI creates webhook configurations at runtime; OLM does not remove them with the operator.
+  remove_stale_webhooks
+
+  log "clean 5/8: KEDA, LeaderWorkerSet, JobSet, observability operators"
   run oc delete kedacontroller keda -n openshift-keda --ignore-not-found --timeout=3m
   remove_operator openshift-keda openshift-custom-metrics-autoscaler-operator yes
   run oc delete -f manifests/05-maas/serving-operators/operator-config.yaml --ignore-not-found --timeout=3m
   remove_operator openshift-lws-operator leader-worker-set yes
   remove_operator openshift-jobset-operator job-set yes
-  # (manifests/05-maas/observability-datasource is not deleted here: on RHOAI 3.5 the RHOAI Monitoring
-  # controller owns and immediately recreates those objects; they go away with RHOAI in step 5.)
   remove_operator openshift-cluster-observability-operator cluster-observability-operator yes
   remove_operator openshift-opentelemetry-operator opentelemetry-product yes
-
-  log "clean 5/8: Red Hat OpenShift AI"
-  run oc delete -k manifests/00-gpu/hardware-profiles --ignore-not-found
-  run oc delete datasciencecluster --all --ignore-not-found --timeout=10m
-  run oc delete dscinitialization --all --ignore-not-found --timeout=10m
-  remove_operator redhat-ods-operator rhods-operator no
-  run oc delete namespace redhat-ods-applications redhat-ods-monitoring redhat-ods-operator rhods-notebooks \
-    rhoai-model-registries models-as-a-service ai-tenants redhat-ai-gateway-infra --ignore-not-found --wait=false
 
   log "clean 6/8: Connectivity Link (+ Authorino, Limitador, DNS) and cert-manager operators"
   remove_operator openshift-operators rhcl-operator no
@@ -995,12 +1069,10 @@ EOF
     echo "  CRDs kept (set CLEAN_CRDS=yes to remove them)."
   fi
 
-  log "clean: remaining workshop namespaces (deletion can take a few minutes)"
-  oc get namespace litellm "$PROJECT" llm-katan kuadrant-system redhat-ods-applications redhat-ods-monitoring \
-    redhat-ods-operator rhods-notebooks rhoai-model-registries models-as-a-service ai-tenants redhat-ai-gateway-infra \
-    openshift-keda openshift-lws-operator openshift-jobset-operator openshift-cluster-observability-operator \
-    openshift-opentelemetry-operator cert-manager-operator cert-manager nvidia-gpu-operator openshift-nfd 2>/dev/null \
-    || echo "  none left"
+  log "clean: waiting for the workshop namespaces to be deleted"
+  wait_ns_gone 300 $WORKSHOP_NAMESPACES
+  remove_stale_webhooks
+  [ "${CLEAN_DRY_RUN:-}" = yes ] || { left=$(existing_ns $WORKSHOP_NAMESPACES); echo "  remaining workshop namespaces: ${left:-none}"; }
 }
 
 # -----------------------------------------------------------------------------
@@ -1010,6 +1082,7 @@ EOF
 step_default() {
   CPU_MODEL=granite; set_cpu_model
   step_preflight
+  wait_terminating_workshop_ns
   step_gpu
   log "default: GPU detection"
   detect_gpu; describe_gpu
