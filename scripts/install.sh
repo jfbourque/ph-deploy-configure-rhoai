@@ -869,7 +869,8 @@ step_litellm_test() {
 #   CLEAN_CRDS=yes      also delete the CRDs of the removed operators (shared CRDs are left alone)
 run() { # execute (or print in dry-run) a command; never abort the clean on failure
   if [ "${CLEAN_DRY_RUN:-}" = yes ]; then echo "  [dry-run] $*"; return 0; fi
-  "$@" || warn "failed (continuing): $*"
+  # Safety net: a delete that waits on an object a controller keeps recreating would hang forever.
+  timeout "${CLEAN_CMD_TIMEOUT:-300}" "$@" || warn "failed or timed out after ${CLEAN_CMD_TIMEOUT:-300}s (continuing): $*"
 }
 remove_operator() { # <namespace> <subscription> [delete-namespace: yes|no]
   local ns=$1 sub=$2 delns=${3:-no} csv
@@ -951,7 +952,8 @@ EOF
   run oc delete -f manifests/05-maas/serving-operators/operator-config.yaml --ignore-not-found --timeout=3m
   remove_operator openshift-lws-operator leader-worker-set yes
   remove_operator openshift-jobset-operator job-set yes
-  run oc delete -k manifests/05-maas/observability-datasource --ignore-not-found
+  # (manifests/05-maas/observability-datasource is not deleted here: on RHOAI 3.5 the RHOAI Monitoring
+  # controller owns and immediately recreates those objects; they go away with RHOAI in step 5.)
   remove_operator openshift-cluster-observability-operator cluster-observability-operator yes
   remove_operator openshift-opentelemetry-operator opentelemetry-product yes
 
