@@ -93,6 +93,12 @@ gateway_host_alias() { # <deployment> <namespace>
   oc rollout status deploy/"$1" -n "$2" --timeout=120s
 }
 
+# Replace the ${CLUSTER_DOMAIN} placeholder in rendered manifests (MaaS gateway, LiteLLM config).
+# Plain sed, so the script does not need envsubst (gettext). Only ${CLUSTER_DOMAIN} is replaced.
+render_domain() {
+  sed -e 's|\${CLUSTER_DOMAIN}|'"${CLUSTER_DOMAIN:?CLUSTER_DOMAIN is not set}"'|g'
+}
+
 maas_host() {
   echo "https://maas.$(oc get ingresses.config.openshift.io cluster -o jsonpath='{.spec.domain}')"
 }
@@ -100,7 +106,7 @@ maas_host() {
 # -----------------------------------------------------------------------------
 step_preflight() {
   log "Preflight"
-  for t in oc jq envsubst curl openssl python3; do command -v $t >/dev/null || { echo "missing: $t"; exit 1; }; done
+  for t in oc jq curl openssl python3; do command -v $t >/dev/null || { echo "missing: $t"; exit 1; }; done
   command -v helm >/dev/null || warn "helm not found (needed only for step external-models)"
   oc whoami
   oc version | grep -i server || true
@@ -526,7 +532,7 @@ step_maas() {
 
   log "Module 5 Ex2: MaaS gateway (${MODE})"
   export CLUSTER_DOMAIN; CLUSTER_DOMAIN=$(oc get ingress.config cluster -o jsonpath='{.spec.domain}')
-  oc kustomize manifests/05-maas/gateway/"$MODE" | envsubst '${CLUSTER_DOMAIN}' | oc apply -f -
+  oc kustomize manifests/05-maas/gateway/"$MODE" | render_domain | oc apply -f -
   if [ "$MODE" = clusterip ]; then
     local SVC
     SVC=$(oc get svc -n openshift-ingress -l gateway.networking.k8s.io/gateway-name=maas-default-gateway \
@@ -818,7 +824,7 @@ step_litellm() {
   [ "$qwen" = yes ] && dir=${dir}-qwen
   [ "$gemma" = yes ] && dir=${dir}-gemma
   log "Module 7 Ex3: deploy LiteLLM (${dir}; qwen=${qwen} gemma=${gemma})"
-  oc kustomize "$dir" | envsubst '${CLUSTER_DOMAIN}' | oc apply -f -
+  oc kustomize "$dir" | render_domain | oc apply -f -
   oc rollout status deploy/litellm-db -n litellm --timeout=5m
   # oc apply does not prune: drop the RoleBindings of models no longer included.
   [ "$qwen" = yes ] || oc delete rolebinding litellm-qwen25-05b -n "$PROJECT" --ignore-not-found
