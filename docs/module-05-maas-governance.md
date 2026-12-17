@@ -443,6 +443,18 @@ With the observability stack healthy, let's enable MaaS in the platform and surf
    > [!NOTE]
    > This step is specific to this lab environment where the pod network cannot route to the cluster's external ingress VIP. In production the `maas-ui` pod would resolve the gateway hostname normally.
 
+1. Create the default MaaS tenant if the cluster does not have one yet. Models-as-a-Service needs an `AITenant`:
+   from it, the controller creates the `models-as-a-service` namespace (where subscriptions live),
+   the `default-tenant` configuration, and the tenant's API service. Until it exists, the DSC reports
+   `default AITenant not yet created`:
+
+   ```bash
+   oc get aitenant -A
+   # Only if the command above returns nothing:
+   oc apply -k manifests/05-maas/tenant
+   oc wait --for=condition=ModelsAsAServiceReady datasciencecluster/default-dsc --timeout=10m
+   ```
+
 ### Verify
 
 - Monitoring is ready — `default-monitoring` reports `True`, and the `data-science-monitoringstack`
@@ -666,7 +678,7 @@ limit.
   # The subscription and auth policy land in the tenant namespace.
   oc get maassubscription,maasauthpolicy -n models-as-a-service
   ```
-- The MaaS controller auto-provisioned the default tenant — an `AITenant` named
+- The default tenant (Exercise 3c) is ready — an `AITenant` named
   `models-as-a-service` that owns the namespace your subscription and auth policy land in,
   the per-tenant `maas-api` service, and the auth/rate-limit wiring to `maas-default-gateway`:
 
@@ -675,7 +687,7 @@ limit.
   ```
 
   > [!NOTE]
-  > `AITenant` is the Models-as-a-Service multi-tenancy object (Technology Preview). One CR = one tenant: the controller creates the tenant namespace, deploys the per-tenant API service, and binds it to the gateway — the gateway and identity provider are external prerequisites. This lab uses the default tenant, so there is nothing to create; additional tenants isolate models, API keys, and usage data from each other. * The telemetry resources list `latency-per-subscription` and `maas-telemetry`:
+  > `AITenant` is the Models-as-a-Service multi-tenancy object (Technology Preview). One CR = one tenant: the controller creates the tenant namespace, deploys the per-tenant API service, and binds it to the gateway — the gateway and identity provider are external prerequisites. This lab uses the default tenant (created in Exercise 3c if it was missing); additional tenants isolate models, API keys, and usage data from each other. * The telemetry resources list `latency-per-subscription` and `maas-telemetry`:
 
   ```bash
   oc get telemetry,telemetrypolicy -n openshift-ingress

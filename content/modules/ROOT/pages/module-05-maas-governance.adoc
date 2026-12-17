@@ -544,6 +544,19 @@ oc rollout status deploy/maas-ui -n redhat-ods-applications --timeout=60s
 NOTE: This step is specific to this lab environment where the pod network cannot route to the
 cluster's external ingress VIP. In production the `maas-ui` pod would resolve the gateway
 hostname normally.
+
+. Create the default MaaS tenant if the cluster does not have one yet. {maas} needs an `AITenant`:
+  from it, the controller creates the `models-as-a-service` namespace (where subscriptions live),
+  the `default-tenant` configuration, and the tenant's API service. Until it exists, the DSC reports
+  `default AITenant not yet created`:
++
+[source,bash,role="execute"]
+----
+oc get aitenant -A
+# Only if the command above returns nothing:
+oc apply -k manifests/05-maas/tenant
+oc wait --for=condition=ModelsAsAServiceReady datasciencecluster/default-dsc --timeout=10m
+----
 endif::[]
 
 === Verify
@@ -814,7 +827,7 @@ oc get maasmodelref -n {project_name}
 oc get maassubscription,maasauthpolicy -n models-as-a-service
 ----
 ifeval::["{rhoai_version}" == "3.5"]
-* The MaaS controller auto-provisioned the default tenant — an `AITenant` named
+* The default tenant (Exercise 3c) is ready — an `AITenant` named
   `models-as-a-service` that owns the namespace your subscription and auth policy land in,
   the per-tenant `maas-api` service, and the auth/rate-limit wiring to `maas-default-gateway`:
 +
@@ -826,7 +839,7 @@ oc get aitenant -A
 NOTE: `AITenant` is the {maas} multi-tenancy object (Technology Preview). One CR = one
 tenant: the controller creates the tenant namespace, deploys the per-tenant API service,
 and binds it to the gateway — the gateway and identity provider are external
-prerequisites. This lab uses the default tenant, so there is nothing to create; additional
+prerequisites. This lab uses the default tenant (created in Exercise 3c if it was missing); additional
 tenants isolate models, API keys, and usage data from each other.
 endif::[]
 * The telemetry resources list `latency-per-subscription` and `maas-telemetry`:
