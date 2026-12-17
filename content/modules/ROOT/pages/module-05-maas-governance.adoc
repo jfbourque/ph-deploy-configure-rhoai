@@ -591,18 +591,22 @@ Publish `{cpu_model}` in `LLMInferenceService` form, wired to the MaaS gateway.
 [source,bash,role="execute",subs="attributes"]
 ----
 oc apply -k manifests/05-maas/model -n {project_name}
-oc wait --for=condition=Ready llminferenceservice/qwen25-05b-maas -n {project_name} --timeout=15m
+oc wait --for=condition=Ready llminferenceservice/granite-33-2b-maas -n {project_name} --timeout=15m
 ----
++
+TIP: Using Qwen (see xref:module-04-vllm-serving.adoc#choosing-the-cpu-model[Choosing the CPU model])? Apply
+`manifests/05-maas/model-qwen` and, in Exercise 5, `manifests/05-maas/subscription-qwen`. The
+resources are named `qwen25-05b-maas` and `qwen25-05b-demo`.
 
 === Verify
 
 * The `LLMInferenceService` reports `Ready=True`; the model loads from the OCI modelcar
-  (`oci://quay.io/redhat-ai-services/modelcar-catalog:qwen2.5-0.5b-instruct`) on the supported CPU
+  (`oci://quay.io/redhat-ai-services/modelcar-catalog:granite-3.3-2b-instruct`) on the supported CPU
   vLLM image and attaches its route to `maas-default-gateway`:
 +
 [source,bash,role="execute",subs="attributes"]
 ----
-oc get llminferenceservice qwen25-05b-maas -n {project_name}
+oc get llminferenceservice granite-33-2b-maas -n {project_name}
 ----
 
 ifeval::["{rhoai_version}" == "3.5"]
@@ -655,17 +659,17 @@ ls manifests/05-maas/subscription/
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSModelRef                      # <1>
 metadata:
-  name: qwen25-05b-maas
+  name: granite-33-2b-maas
   namespace: {project_name}             # <2>
 spec:
   modelRef:
     kind: LLMInferenceService
-    name: qwen25-05b-maas
+    name: granite-33-2b-maas
 ---
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSSubscription                  # <3>
 metadata:
-  name: qwen25-05b-demo
+  name: granite-33-2b-demo
   namespace: models-as-a-service        # <4>
 spec:
   owner:
@@ -675,7 +679,7 @@ spec:
     costCenter: na                       # <6>
     organizationId: na
   modelRefs:
-    - name: qwen25-05b-maas
+    - name: granite-33-2b-maas
       namespace: {project_name}
       tokenRateLimits:
         - limit: 100
@@ -684,14 +688,14 @@ spec:
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSAuthPolicy                    # <8>
 metadata:
-  name: qwen25-05b-auth
+  name: granite-33-2b-auth
   namespace: models-as-a-service
 spec:
   subjects:
     groups:
       - name: system:authenticated:oauth
   modelRefs:
-    - name: qwen25-05b-maas
+    - name: granite-33-2b-maas
       namespace: {project_name}
 ----
 <1> Publishes the model through MaaS — makes it appear in `/maas-api/v1/models`.
@@ -798,7 +802,7 @@ The model also appears in the *Models as a Service* view in the {rhoai-short} Se
 endif::[]
 ifeval::["{rhoai_version}" == "3.5"]
 +
-The model appears in *Gen AI studio -> AI asset endpoints* in the RHOAI dashboard named `publishers/rhoai-deploy/models/qwen25-05b` under the `rhoai-deploy` project. You may need to refresh the page to see the model.
+The model appears in *Gen AI studio -> AI asset endpoints* in the RHOAI dashboard named `publishers/rhoai-deploy/models/granite-33-2b` under the `rhoai-deploy` project. You may need to refresh the page to see the model.
 +
 image::15-maas-ai-asset-endpoints.png[MaaS AI Asset Endpoints,link=self,window=blank,width=800]
 endif::[]
@@ -866,7 +870,7 @@ export HOST="https://maas.${CLUSTER_DOMAIN}"
 export API_KEY=$(curl -sSk -X POST "${HOST}/maas-api/v1/api-keys" \
   -H "Authorization: Bearer $(oc whoami -t)" \
   -H "Content-Type: application/json" \
-  -d '{"name":"workshop-key","expiresIn":"1h","subscription":"qwen25-05b-demo"}' | jq -r .key)
+  -d '{"name":"workshop-key","expiresIn":"1h","subscription":"granite-33-2b-demo"}' | jq -r .key)
 echo "API key: ${API_KEY:0:12}..."
 ----
 +
@@ -920,7 +924,7 @@ image::16-maas-model-success.png[MaaS Body-Based Routing Model Success,link=self
 
 [NOTE]
 ====
-*Body-based routing requires the full catalog `id`* (e.g. publishers/{project_name}/models/qwen25-05b), not the short model name (`qwen25-05b`). The
+*Body-based routing requires the full catalog `id`* (e.g. publishers/{project_name}/models/granite-33-2b), not the short model name (`granite-33-2b`). The
 gateway resolves the model from the body and matches it against the catalog — the short name
 returns a 404. Path-based routing uses the short name in the *body* and the namespace path
 in the *URL*.
@@ -945,7 +949,7 @@ key is freshly minted), the very first `/maas-api/v1/models` request may return 
 body — `jq` reports `Invalid numeric literal` and `MODEL_ID`/`MODEL_PATH` come back empty. This is
 warm-up, not a failure: the retry loop above re-fetches until the catalog parses, and subsequent
 calls succeed. Likewise, the first *chat* completion can be slow (cold vLLM engine, ~30s) and may
-even time out once — run it again and it returns in ~2s.
+even time out once — run it again and it returns in a few seconds.
 ====
 
 === Verify
@@ -1020,17 +1024,17 @@ drive it up and scale on it in xref:module-06-llmd-scaling.adoc[Module 6].
 +
 [source,promql]
 ----
-authorized_hits{subscription="qwen25-05b-demo"}
+authorized_hits{subscription="granite-33-2b-demo"}
 ----
 +
 [source,promql]
 ----
-increase(authorized_hits{subscription="qwen25-05b-demo"}[1m])
+increase(authorized_hits{subscription="granite-33-2b-demo"}[1m])
 ----
 +
 [source,promql]
 ----
-limited_calls{subscription="qwen25-05b-demo"}
+limited_calls{subscription="granite-33-2b-demo"}
 ----
 +
 `authorized_hits` is the running total of tokens metered against the subscription — this is the
@@ -1057,9 +1061,9 @@ image::20-maas-observe-dashboard-metrics.png[MaaS Observe Dashboard Metrics,link
 === Verify
 
 * `sum(increase(kserve_vllm:generation_tokens_total[15m]))` returns a non-zero token count for the
-  served `qwen25-05b` model.
-* `authorized_hits{subscription="qwen25-05b-demo"}` returns the running token total, and
-  `limited_calls{subscription="qwen25-05b-demo"}` is non-zero (the 429s from Exercise 7).
+  served `granite-33-2b` model.
+* `authorized_hits{subscription="granite-33-2b-demo"}` returns the running token total, and
+  `limited_calls{subscription="granite-33-2b-demo"}` is non-zero (the 429s from Exercise 7).
 * The {maas} dashboard shows per-subscription token consumption reflecting the Exercise 6/7 traffic.
 
 == Exercise 9: Test in the Gen AI playground
@@ -1072,7 +1076,7 @@ ifeval::["{rhoai_version}" == "3.5"]
 *OGX* operator.
 endif::[]
 The earlier modules do not enable it, so this exercise turns it on and then chats with the served
-model. The `qwen25-05b` model was already published as an AI asset endpoint back in Module 4 (the
+model. The `granite-33-2b` model was already published as an AI asset endpoint back in Module 4 (the
 `opendatahub.io/genai-asset` label on its `InferenceService`), so once the playground is enabled the
 model is selectable there without any further changes.
 
@@ -1145,7 +1149,7 @@ endif::[]
 ifeval::["{rhoai_version}" == "3.5"]
 OGX
 endif::[]
-distribution, then select the `qwen25-05b` model.
+distribution, then select the `granite-33-2b` model.
 +
 image::45-create-playground.png[MaaS Create Playground,link=self,window=blank,width=800]
 +
@@ -1214,7 +1218,97 @@ oc wait --for=condition=OGXReady datasciencecluster/default-dsc --timeout=3m
 endif::[]
 +
 This returns `True`.
-* The `qwen25-05b` model appears as a selectable endpoint in the playground and returns a response.
+* The `granite-33-2b` model appears as a selectable endpoint in the playground and returns a response.
+
+== Exercise 10 (Optional, GPU): Publish the Gemma model through MaaS
+
+If your cluster has an NVIDIA GPU (xref:module-00-gpu-prerequisites.adoc[Module 0]), you can publish
+*Gemma 4 26B-A4B* through MaaS next to the CPU model. MaaS governs `LLMInferenceService` and
+`ExternalModel` resources, not plain `InferenceService` resources, so this deploys Gemma as a GPU
+`LLMInferenceService` wired to the MaaS gateway. It uses the same Red Hat modelcar from the RHOAI
+model catalog and the same vLLM CUDA image as the GPU `InferenceService`.
+
+[IMPORTANT]
+====
+The `LLMInferenceService` requests one whole GPU. On a single-GPU cluster, stop the Gemma
+`InferenceService` first, because both cannot hold the same GPU:
+
+[source,bash,role="execute",subs="attributes"]
+----
+oc annotate inferenceservice gemma-4-26b-a4b -n {project_name} serving.kserve.io/stop=true --overwrite
+----
+
+With two or more GPUs, both run side by side.
+====
+
+. Review the model manifest:
++
+[source,bash,role="execute"]
+----
+cat manifests/05-maas/model-gemma/llminferenceservice.yaml
+----
++
+[source,yaml]
+----
+metadata:
+  annotations:
+    opendatahub.io/hardware-profile-name: nvidia-gpu                                     # <5>
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+spec:
+  model:
+    uri: "oci://registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-nvfp4:3.0"  # <1>
+    name: gemma-4-26b-a4b                                                                # <2>
+  router:
+    gateway:
+      refs:
+        - name: maas-default-gateway                                                     # <3>
+          namespace: openshift-ingress
+  template:
+    containers:
+      - name: main
+        image: registry.redhat.io/rhaii/vllm-cuda-rhel9@sha256:b75c...                   # <4>
+----
+<1> NVFP4 build (about 16 GB), sized for 24 GB GPUs such as the L4. On GPUs with 40 GB or more, apply
+    `manifests/05-maas/model-gemma-h100` (H100) or `manifests/05-maas/model-gemma-large` (A100, L40S) instead: FP8 build, 32K context.
+<2> The OpenAI model id that clients send.
+<3> Attaches the model to the MaaS gateway, like the CPU model in Exercise 4.
+<4> The vLLM CUDA image of the RHOAI {rhoai_version} `vllm-cuda-runtime-template`.
+<5> The `nvidia-gpu` hardware profile (xref:module-03-model-serving-platform.adoc[Module 3],
+    Exercise 6). The admission webhook fills in its resources (4 CPU, 32Gi, one whole GPU), GPU node
+    selector, and toleration, so the manifest sets none. Create the profiles first.
+
+. Deploy the model and its governance resources. The subscription allows 2,000 tokens per minute,
+  because the GPU serves far more tokens than the CPU models:
++
+[source,bash,role="execute",subs="attributes"]
+----
+oc apply -k manifests/05-maas/model-gemma -n {project_name}
+oc wait --for=condition=Ready llminferenceservice/gemma-4-26b-a4b-maas -n {project_name} --timeout=30m
+oc apply -k manifests/05-maas/subscription-gemma
+----
++
+NOTE: On a single-GPU cluster, re-applying a *changed* model manifest stalls: the old pod keeps the
+GPU until the new pod is ready, and the new pod waits for the GPU. Delete the model
+(`oc delete -k manifests/05-maas/model-gemma -n rhoai-deploy`) and apply it again.
+
+. Mint an API key for the Gemma subscription and call the model through the gateway:
++
+[source,bash,role="execute"]
+----
+export GEMMA_KEY=$(curl -sSk -X POST "${HOST}/maas-api/v1/api-keys" \
+  -H "Authorization: Bearer $(oc whoami -t)" -H "Content-Type: application/json" \
+  -d '{"name":"gemma-key","expiresIn":"1h","subscription":"gemma-4-26b-a4b-demo"}' | jq -r .key)
+curl -sSk "${HOST}/rhoai-deploy/gemma-4-26b-a4b-maas/v1/chat/completions" \
+  -H "Authorization: Bearer ${GEMMA_KEY}" -H "Content-Type: application/json" \
+  -d '{"model":"gemma-4-26b-a4b","messages":[{"role":"user","content":"Why is the sky blue? One sentence."}],"max_tokens":60}' \
+  | jq -r '.choices[0].message.content'
+----
+
+=== Verify
+
+* `oc get llminferenceservice gemma-4-26b-a4b-maas -n {project_name}` reports `READY=True`, the MaaS
+  catalog lists `publishers/rhoai-deploy/models/gemma-4-26b-a4b`, and the call returns an answer
+  within a second or two.
 
 == Module summary
 

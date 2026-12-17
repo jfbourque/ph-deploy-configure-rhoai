@@ -5,13 +5,20 @@ after each. Paths are referenced from the AsciiDoc pages and are relative to the
 
 | Phase | Path | Applied in |
 |-------|------|-----------|
+| GPU prerequisites (optional): NFD, NVIDIA GPU Operator, ClusterPolicy, CUDA validation pod, MIG patch (H100/A100) | `00-gpu/` | Module 0 |
+| GPU hardware profiles (optional): `nvidia-gpu`, `nvidia-h100` — used by the GPU model deployments | `00-gpu/hardware-profiles` | Module 3, Ex6 |
+| GPU serving (optional): `granite-33-2b-gpu` (< 20 GB GPUs), `gemma-4-26b-gpu` (NVFP4, 24 GB GPUs), `gemma-4-26b-gpu-large` (FP8, >= 40 GB non-Hopper), `gemma-4-26b-h100` (FP8, H100) | `04-vllm/*-gpu`, `04-vllm/gemma-4-26b-gpu-large`, `04-vllm/gemma-4-26b-h100` | Module 0, Ex6 |
 | Install operator | `01-install/operator` | Module 1 & 2 |
 | DataScienceCluster | `01-install/dsc` | Module 1 & 2 |
 | Disconnected mirror | `02-disconnected/` | Module 2 |
 | vLLM runtime + connection | `03-serving-platform/` | Module 3 |
-| vLLM model (qwen25-05b) | `04-vllm/` | Module 4 |
+| vLLM model (granite-33-2b; alternative: qwen25-05b) | `04-vllm/` | Module 4 |
+| Alternative CPU model (Qwen2.5-0.5B) for Modules 5 & 6 | `05-maas/{model,subscription}-qwen`, `06-llmd/{service,maas-subscription,autoscaling-keda}-qwen` | Modules 5 & 6 (optional) |
 | MaaS (postgres, RHCL, connectivity-link, gateway, serving-operators, uwm, observability-operators, observability-datasource, enable, model, subscription, telemetry) | `05-maas/` | Module 5 (TP) |
 | llm-d + KEDA/WVA (operators, service, maas-subscription, autoscaling-keda, autoscaling) | `06-llmd/` | Module 6 (TP) |
+| Gemma GPU model through MaaS (optional): GPU LLMInferenceService + subscription; variants for >= 40 GB GPUs (FP8, 32K): `-large` (non-Hopper) and `-h100` | `05-maas/{model,subscription}-gemma`, `05-maas/model-gemma-large`, `05-maas/model-gemma-h100` | Module 5, Ex10 |
+| LiteLLM gateway (optional): base (Granite) with config fragments and Qwen/Gemma components | `07-litellm/` | Module 7 |
+| LiteLLM variants: + Qwen, + Gemma, + both | `07-litellm-qwen`, `07-litellm-gemma`, `07-litellm-qwen-gemma` | Module 7 |
 
 ## Placeholders to fill
 

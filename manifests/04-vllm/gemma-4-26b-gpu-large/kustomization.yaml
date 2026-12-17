@@ -1,0 +1,18 @@
+# Gemma 4 26B-A4B on a LARGE non-Hopper GPU (>= 40 GB: A100 40/80GB, L40S 48GB, Blackwell...).
+# Same InferenceService as ../gemma-4-26b-gpu, but the FP8 build with a 32K context: the extra
+# memory holds the 28.7 GB FP8 weights plus a large KV cache. Ampere (A100) runs FP8 through
+# Marlin weight-only kernels; Ada (L40S), Hopper and Blackwell run it natively. Hopper GPUs have
+# their own overlay with the Hopper-pinned profile (../gemma-4-26b-h100).
+#   oc apply -k manifests/04-vllm/gemma-4-26b-gpu-large -n rhoai-deploy
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../gemma-4-26b-gpu
+
+patches:
+  - path: inferenceservice-large-patch.yaml
+    target:
+      group: serving.kserve.io
+      kind: InferenceService
+      name: gemma-4-26b-a4b

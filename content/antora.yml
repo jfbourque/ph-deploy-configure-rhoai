@@ -36,13 +36,13 @@ asciidoc:
     openshift_cluster_ingress_domain: apps.cluster.example.com
     rhoai_dashboard_url: https://rhods-dashboard-redhat-ods-applications.apps.cluster.example.com
     # --- Workshop-specific endpoints ---
-    model_endpoint_url: https://qwen25-05b-rhoai-deploy.apps.cluster.example.com
+    model_endpoint_url: https://granite-33-2b-rhoai-deploy.apps.cluster.example.com
     maas_gateway_url: https://maas.apps.cluster.example.com
     registry_url: registry.apps.cluster.example.com
     metrics_console_url: https://console-openshift-console.apps.cluster.example.com/monitoring
     # --- Version-specific labels ---
     vllm_cpu_runtime_label: "vLLM CPU (x86) ServingRuntime for KServe"
     # --- Models ---
-    cpu_model: "Qwen2.5-0.5B-Instruct"
+    cpu_model: "Granite-3.3-2B-Instruct"
     # --- Source repo for manifests ---
-    repo-url: "https://github.com/rhpds/ph-deploy-configure-rhoai"
+    repo-url: "https://github.com/jfbourque/ph-deploy-configure-rhoai"

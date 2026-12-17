@@ -18,10 +18,11 @@ Congratulations — you have deployed, configured, served, governed, scaled, and
   token rate limiting; enabled User Workload Monitoring and viewed vLLM engine metrics and MaaS
   per-subscription token telemetry.
 * *Module 6 — Scaling llm-d + KEDA* (Tech Preview): Scaled distributed inference on vLLM queue depth with KEDA (CPU path), correlated the scale event with the metrics that drove it, and reviewed the Workload Variant Autoscaler as the equivalent GPU-path alternative.
+* *Module 7 — LiteLLM gateway* (optional): Put an OpenAI-compatible LiteLLM proxy in front of the self-hosted and MaaS-governed models, and kept a client working through a model outage with fallback routing.
 
 == Where to go next
 
-* *Add GPU nodes* — the `vllm-cuda-rhel9` runtime template and hardware-profile hooks are already in place. Swap the CPU `InferenceService` for a GPU-enabled one and the Workload Variant Autoscaler (Exercise 6) is your scaling path.
+* *Add GPU nodes*: prepare them with xref:module-00-gpu-prerequisites.adoc[Module 0] (NFD, the NVIDIA GPU Operator, and validation). The `vllm-cuda-rhel9` runtime template and hardware-profile hooks are already in place. Swap the CPU `InferenceService` for a GPU-enabled one and the Workload Variant Autoscaler (Exercise 6) is your scaling path.
 * *Harden the disconnected pipeline* — add your internal registry credentials to `imageset-config.yaml` and mirror the full RHOAI + OCP platform payload for a from-scratch air-gap install (see the Module 2 references).
 * *Promote Tech Preview features* — watch the {rhoai-short} release notes for MaaS and llm-d reaching GA; the manifests in this workshop are already structured for that transition.
 

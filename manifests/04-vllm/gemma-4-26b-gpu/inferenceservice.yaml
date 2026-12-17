@@ -1,0 +1,63 @@
+# Gemma 4 26B-A4B (MoE: 26B total / ~4B active params) on the NVIDIA GPU (CUDA) vLLM runtime.
+# GPU replacement for manifests/04-vllm/granite-33-2b-gpu. OpenAI model id = InferenceService name.
+#
+# Model: RedHatAI/gemma-4-26B-A4B-it-NVFP4 (Apache-2.0, not gated, ~16 GB, validated on vLLM 0.24).
+#   * BF16 (~51 GB) and FP8 (~28 GB) builds do not fit a 24 GB-class GPU (L4/A10); NVFP4 does.
+#   * NVFP4 runs natively on Blackwell; on Ada/Hopper/Ampere vLLM falls back to Marlin
+#     weight-only FP4 kernels (works, slower than native).
+#   * Weights come from the Red Hat modelcar listed in the RHOAI model catalog ("Red Hat AI
+#     validated" source): registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-nvfp4:3.0
+#     (~16.5 GB). Pulled by the kubelet with the cluster pull secret and cached on the node — no
+#     Hugging Face access or per-pod download needed. On a disconnected cluster, add it to
+#     additionalImages in manifests/02-disconnected/imageset-config-35.yaml (not mirrored by
+#     default: it is optional and 16.5 GB).
+#
+# Prerequisites: Node Feature Discovery + NVIDIA GPU Operator ready (nodes advertise
+# `nvidia.com/gpu`), and the `vllm-cuda-runtime` ServingRuntime instantiated in the project from
+# the `vllm-cuda-runtime-template` template in redhat-ods-applications.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: gemma-4-26b-a4b
+  annotations:
+    openshift.io/display-name: "Gemma 4 26B-A4B-it NVFP4 (GPU)"
+    opendatahub.io/template-name: "vllm-cuda-runtime-template"
+    opendatahub.io/template-display-name: "vLLM NVIDIA GPU ServingRuntime for KServe"
+    serving.kserve.io/deploymentMode: RawDeployment
+    # RHOAI hardware profile (manifests/00-gpu/hardware-profiles). The odh-model-controller admission
+    # webhook injects the profile's resources (requests = limits = 4 CPU / 32Gi / 1 GPU), nodeSelector
+    # (nvidia.com/gpu.present=true) and nvidia.com/gpu toleration — so they are not set below. The
+    # profile must exist before this is applied (the webhook rejects unknown profiles).
+    opendatahub.io/hardware-profile-name: nvidia-gpu
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+    security.opendatahub.io/enable-auth: "true"
+  labels:
+    opendatahub.io/dashboard: "true"
+    opendatahub.io/genai-asset: "true"
+    networking.kserve.io/visibility: exposed
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    # Same placement as the nvidia-gpu hardware profile: GPU nodes only (GFD label).
+    nodeSelector:
+      nvidia.com/gpu.present: "true"
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+    model:
+      modelFormat:
+        name: vLLM
+      runtime: vllm-cuda-runtime
+      storageUri: "oci://registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-nvfp4:3.0"
+      args:
+        # ~16 GB of weights leaves only a few GB of KV cache on a 24 GB GPU: keep the context
+        # modest. 8192 still lets the Gen AI playground (max_tokens=4096) leave room for input.
+        - "--max-model-len=8192"
+        - "--gpu-memory-utilization=0.92"
+        - "--max-num-seqs=16"
+        # Text-only: don't reserve memory for the vision/audio encoders.
+        - '--limit-mm-per-prompt={"image":0,"audio":0}'
+        - "--enable-force-include-usage"  # always emit token-usage in responses (MaaS telemetry)
+      # resources: injected from the nvidia-gpu hardware profile (4 CPU, 32Gi, 1 GPU).

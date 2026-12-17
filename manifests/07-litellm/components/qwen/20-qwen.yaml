@@ -1,0 +1,5 @@
+  - model_name: qwen25-05b                         # Module 4, CPU (alternative model)
+    litellm_params:
+      model: openai/qwen25-05b
+      api_base: https://qwen25-05b-predictor.rhoai-deploy.svc.cluster.local:8443/v1
+      api_key: os.environ/LOCAL_MODEL_TOKEN

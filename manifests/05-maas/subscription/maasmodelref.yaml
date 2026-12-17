@@ -1,5 +1,5 @@
 ---
-# Publishes the qwen25-05b-maas LLMInferenceService through MaaS.
+# Publishes the granite-33-2b-maas LLMInferenceService through MaaS.
 # Schema (maas.opendatahub.io/v1alpha1): spec.modelRef is {kind, name} only — no namespace field,
 # so this MaaSModelRef must live in the SAME namespace as the LLMInferenceService it names — the
 # workshop project. Pinned literally here (like the modelRefs in the subscription/authpolicy) since
@@ -7,9 +7,9 @@
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSModelRef
 metadata:
-  name: qwen25-05b-maas
+  name: granite-33-2b-maas
   namespace: rhoai-deploy
 spec:
   modelRef:
     kind: LLMInferenceService
-    name: qwen25-05b-maas
+    name: granite-33-2b-maas

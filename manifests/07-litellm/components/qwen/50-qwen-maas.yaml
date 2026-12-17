@@ -1,0 +1,5 @@
+  - model_name: qwen25-05b-maas                    # Module 5 (alternative model)
+    litellm_params:
+      model: openai/qwen25-05b
+      api_base: https://maas.${CLUSTER_DOMAIN}/rhoai-deploy/qwen25-05b-maas/v1
+      api_key: os.environ/MAAS_QWEN_API_KEY

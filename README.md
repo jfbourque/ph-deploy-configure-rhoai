@@ -2,6 +2,37 @@
 
 RHOAI Deploy & Configure Workshop — A CPU-completable, hands-on lab that walks participants through installing, configuring, serving (vLLM), governing (MaaS), scaling (llm-d + KEDA), and observing Red Hat OpenShift AI on OCP 4.20+. Supports RHOAI 3.4 and 3.5 from a single codebase using conditional content gating.
 
+📖 **Read the workshop:** [docs/](docs/README.md) — a Markdown version of every module, browsable on GitHub.
+🇫🇷 **Version française :** [docs/fr/](docs/fr/README.md)
+It is generated from the Showroom AsciiDoc source in `content/modules/ROOT/pages` with
+`python3 scripts/adoc2md.py` (run `python3 scripts/adoc2md.py --check` to verify it is up to date).
+
+⚙️ **Automated install:** [`scripts/install.sh`](scripts/install.sh) runs every workshop step from the
+manifests in this repository (log in with `oc` as cluster-admin first):
+
+```bash
+scripts/install.sh                 # list the steps
+scripts/install.sh default         # full workshop: Granite on CPU + GPU configuration for the detected GPU
+scripts/install.sh gpu-detect      # show the detected GPU and the configuration default would apply
+scripts/install.sh preflight rhoai serving vllm-cpu   # or run selected steps
+CLEAN_DRY_RUN=yes scripts/install.sh clean            # preview removal of everything the workshop installed
+scripts/install.sh clean           # remove it (asks for confirmation)
+```
+
+`default` installs the GPU stack first, then reads the GPU type and memory (GPU Feature Discovery node
+labels) and applies the matching configuration:
+
+| Detected GPU (memory per device) | Example | GPU model configuration | Hardware profile |
+|---|---|---|---|
+| None | CPU-only cluster | CPU workshop only | — |
+| < 20 GB | T4, small MIG slice | Granite 3.3 2B on GPU (Gemma does not fit) | `nvidia-gpu` |
+| 20–39 GB | L4, A10 | Gemma 4 26B-A4B NVFP4, 8K context | `nvidia-gpu` |
+| ≥ 40 GB, Hopper | H100, H200 | Gemma 4 26B-A4B FP8, 32K context | `nvidia-h100` |
+| ≥ 40 GB, other | A100, L40S | Gemma 4 26B-A4B FP8, 32K context | `nvidia-gpu` |
+
+With one GPU, Gemma is served through MaaS only (and through LiteLLM); with two or more, it is also
+deployed as an `InferenceService`.
+
 **Owner:** eformat
 **Migrated from:** https://github.com/rhai-code/zt-rhoai-deploy-configure-showroom
 
@@ -22,7 +53,7 @@ Claude will walk you through the entire content lifecycle — from intake and sp
 
 ### DevSpaces (recommended)
 
-1. Open in DevSpaces: `https://devspaces.apps.ocpv-infra02.wdc07.infra.demo.redhat.com#https://github.com/rhpds/ph-deploy-configure-rhoai`
+1. Open in DevSpaces: `https://devspaces.apps.ocpv-infra02.wdc07.infra.demo.redhat.com#https://github.com/jfbourque/ph-deploy-configure-rhoai`
 2. Use Claude via the **extension** or the **CLI**:
    - **Extension:** Click the **Claude** icon in the sidebar, click **New Session**. If the Claude icon is not visible, open **Extensions** (`Ctrl/Cmd+Shift+X`), find **Claude Code for VS Code** under the DevSpaces section, click it, then click **Enable (Workspace)**.
    - **CLI:** Open a terminal and run `claude`
@@ -36,7 +67,7 @@ Claude will walk you through the entire content lifecycle — from intake and sp
    ```
 2. Clone the repo:
    ```
-   git clone https://github.com/rhpds/ph-deploy-configure-rhoai
+   git clone https://github.com/jfbourque/ph-deploy-configure-rhoai
    ```
 3. `cd ph-deploy-configure-rhoai`
 4. Start Claude CLI: `claude`

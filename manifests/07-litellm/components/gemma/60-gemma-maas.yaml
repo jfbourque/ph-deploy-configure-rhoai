@@ -1,0 +1,5 @@
+  - model_name: gemma-4-26b-a4b-maas               # GPU LLMInferenceService published by MaaS
+    litellm_params:
+      model: openai/gemma-4-26b-a4b
+      api_base: https://maas.${CLUSTER_DOMAIN}/rhoai-deploy/gemma-4-26b-a4b-maas/v1
+      api_key: os.environ/MAAS_GEMMA_API_KEY

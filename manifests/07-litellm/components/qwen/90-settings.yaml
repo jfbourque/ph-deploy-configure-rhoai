@@ -1,0 +1,27 @@
+
+router_settings:
+  # Model portability: if the Granite deployment fails or is scaled down, answer from Qwen.
+  # Clients keep calling "granite-33-2b" and never change code.
+  fallbacks:
+    - granite-33-2b: ["qwen25-05b"]
+  # No same-model retry: the fallback is the retry. When a backend pod disappears, LiteLLM's
+  # pooled keep-alive connection to the old pod IP hangs until `timeout`, so each extra retry
+  # adds a full timeout before the fallback runs.
+  num_retries: 0
+  # Cooldown: after the first failure, skip that deployment for 60s, so the next requests go
+  # straight to the fallback instead of waiting for the timeout again.
+  allowed_fails: 0
+  cooldown_time: 60
+  # Per-attempt timeout: enough for a long CPU answer (~25s for 200 tokens on Granite), and
+  # short enough that timeout + fallback stay under 60s — the idle timeout of the cloud load
+  # balancer in front of the OpenShift router on AWS (it drops silent connections at 60s,
+  # whatever the Route timeout annotation says).
+  timeout: 45
+
+litellm_settings:
+  drop_params: true          # ignore OpenAI params a backend does not support
+  request_timeout: 45
+
+general_settings:
+  # Clients must send "Authorization: Bearer <master key>" (Secret litellm-secrets).
+  master_key: os.environ/LITELLM_MASTER_KEY

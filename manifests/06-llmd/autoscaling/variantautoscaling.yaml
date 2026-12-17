@@ -20,8 +20,8 @@
 #
 #   spec:
 #     model:
-#       uri: hf://Qwen/Qwen2.5-7B-Instruct
-#       name: Qwen/Qwen2.5-7B-Instruct
+#       uri: hf://ibm-granite/granite-3.3-8b-instruct
+#       name: ibm-granite/granite-3.3-8b-instruct
 #     scaling:
 #       minReplicas: 1
 #       maxReplicas: 5
@@ -41,15 +41,15 @@
 apiVersion: llmd.ai/v1alpha1
 kind: VariantAutoscaling
 metadata:
-  name: qwen25-05b-wva
+  name: granite-33-2b-wva
   namespace: rhoai-deploy
   labels:
     app: llm-inference
-    model: qwen25-05b
+    model: granite-33-2b
 spec:
   scaleTargetRef:
     kind: Deployment
-    name: qwen25-05b-llmd-kserve
-  modelID: "Qwen/Qwen2.5-0.5B-Instruct"
+    name: granite-33-2b-llmd-kserve
+  modelID: "ibm-granite/granite-3.3-2b-instruct"
   minReplicas: 1
   maxReplicas: 4

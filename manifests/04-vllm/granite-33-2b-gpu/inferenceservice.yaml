@@ -1,0 +1,63 @@
+# Granite-3.3-2B-Instruct served on the NVIDIA GPU (CUDA) vLLM runtime, single-node, no scheduler.
+# GPU counterpart of manifests/04-vllm/granite-33-2b (CPU). The OpenAI API model id is taken from
+# the InferenceService name (granite-33-2b-gpu).
+#
+# Prerequisites:
+#   * Node Feature Discovery + NVIDIA GPU Operator installed, ClusterPolicy ready, and nodes
+#     advertising allocatable `nvidia.com/gpu`.
+#   * The `vllm-cuda-runtime` ServingRuntime instantiated in the project from the
+#     `vllm-cuda-runtime-template` template in redhat-ods-applications.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: granite-33-2b-gpu
+  annotations:
+    openshift.io/display-name: "Granite-3.3-2B-Instruct (GPU)"
+    # Template-origin annotations so the dashboard shows the runtime name instead of
+    # "Unknown Serving Runtime". Must match the template in redhat-ods-applications
+    # (oc get template -n redhat-ods-applications | grep vllm-cuda).
+    opendatahub.io/template-name: "vllm-cuda-runtime-template"
+    opendatahub.io/template-display-name: "vLLM NVIDIA GPU ServingRuntime for KServe"
+    serving.kserve.io/deploymentMode: RawDeployment
+    # RHOAI hardware profile (manifests/00-gpu/hardware-profiles). The admission webhook injects the
+    # profile's nodeSelector and nvidia.com/gpu toleration; the explicit (smaller) resources below
+    # are kept because a 2B model does not need the profile's 4 CPU / 32Gi defaults.
+    opendatahub.io/hardware-profile-name: nvidia-gpu
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+    # Require token auth on the external route: kube-rbac-proxy sidecar + SA bearer token
+    # authorized to `get` this InferenceService (serviceaccount/role/rolebinding.yaml).
+    security.opendatahub.io/enable-auth: "true"
+  labels:
+    opendatahub.io/dashboard: "true"
+    # Selectable as an AI asset endpoint in the Gen AI playground (Module 5, Exercise 9).
+    opendatahub.io/genai-asset: "true"
+    # KServe-managed external route; .status.url becomes the external HTTPS endpoint.
+    networking.kserve.io/visibility: exposed
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    model:
+      modelFormat:
+        name: vLLM
+      runtime: vllm-cuda-runtime
+      storageUri: "oci://quay.io/redhat-ai-services/modelcar-catalog:granite-3.3-2b-instruct"
+      args:
+        # float16 works on every NVIDIA generation. bfloat16 needs compute capability >= 8.0
+        # (A10/L4/A100/H100) and fails on T4 (AWS g4dn) / V100 — switch to bfloat16 if you like.
+        - "--dtype=half"
+        # 8192 so the Gen AI playground (fixed max_tokens=4096) still has room for the prompt.
+        - "--max-model-len=8192"
+        # Fraction of GPU memory vLLM may claim for weights + KV cache (default 0.9).
+        # Lower it if you share the GPU (MIG/time-slicing) with other workloads.
+        - "--gpu-memory-utilization=0.90"
+        - "--enable-force-include-usage"  # always emit token-usage in responses (MaaS telemetry)
+      resources:
+        requests:
+          cpu: "2"
+          memory: 8Gi
+          nvidia.com/gpu: "1"
+        limits:
+          cpu: "4"
+          memory: 16Gi
+          nvidia.com/gpu: "1"

@@ -1,0 +1,15 @@
+# Node Feature Discovery (Red Hat). Detects hardware (PCI devices, CPU features, kernel) and
+# publishes it as node labels — e.g. feature.node.kubernetes.io/pci-0302_10de.present=true for
+# an NVIDIA (vendor 10de) 3D controller. The NVIDIA GPU Operator uses these labels to decide
+# which nodes get the driver stack.
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: nfd
+  namespace: openshift-nfd
+spec:
+  channel: stable
+  installPlanApproval: Automatic
+  name: nfd
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace

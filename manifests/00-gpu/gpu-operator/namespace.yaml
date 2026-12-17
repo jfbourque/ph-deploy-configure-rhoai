@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nvidia-gpu-operator
+  labels:
+    # Lets the cluster Prometheus scrape the DCGM exporter (GPU utilisation/memory metrics).
+    openshift.io/cluster-monitoring: "true"

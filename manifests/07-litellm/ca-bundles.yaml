@@ -1,0 +1,20 @@
+# Two CA sources, concatenated by the Deployment's init container into one bundle:
+#  * litellm-service-ca  — the OpenShift service CA, which signs the InferenceServices'
+#    kube-rbac-proxy certificates (https://<isvc>-predictor.rhoai-deploy.svc:8443).
+#  * litellm-trusted-ca  — the cluster trust bundle (public CAs + any proxy/custom CA), used for
+#    the MaaS gateway's external hostname and external providers.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-service-ca
+  namespace: litellm
+  annotations:
+    service.beta.openshift.io/inject-cabundle: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-trusted-ca
+  namespace: litellm
+  labels:
+    config.openshift.io/inject-trusted-cabundle: "true"

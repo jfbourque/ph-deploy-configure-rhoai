@@ -1,6 +1,6 @@
 ---
 # High-limit subscription for the Module 6 autoscaling load test. Unlike the Module 5 subscription
-# (qwen25-05b-demo, 100 tokens/1m — deliberately drives 429s to demo rate limiting), this grants an
+# (granite-33-2b-demo, 100 tokens/1m — deliberately drives 429s to demo rate limiting), this grants an
 # effectively unlimited budget so the load generator can build a request queue and let KEDA scale on
 # num_requests_waiting WITHOUT being throttled. Kept as a SEPARATE subscription so Module 5's
 # rate-limit demo is left untouched.
@@ -16,7 +16,7 @@
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSSubscription
 metadata:
-  name: qwen25-05b-llmd-demo
+  name: granite-33-2b-llmd-demo
   namespace: models-as-a-service
 spec:
   owner:
@@ -30,10 +30,10 @@ spec:
     costCenter: na
     organizationId: na
   modelRefs:
-    - name: qwen25-05b-llmd
+    - name: granite-33-2b-llmd
       namespace: rhoai-deploy
       tokenRateLimits:
-        # Effectively unlimited for a 0.5B CPU model — the scaling test is governed and metered
+        # Effectively unlimited for a small CPU model — the scaling test is governed and metered
         # (Limitador still counts authorized_hits) but never blocked by 429s.
         - limit: 5000000
           window: 1m

@@ -1,0 +1,5 @@
+  - model_name: gemma-4-26b-a4b                    # GPU InferenceService (Module 0, Exercise 6)
+    litellm_params:
+      model: openai/gemma-4-26b-a4b
+      api_base: https://gemma-4-26b-a4b-predictor.rhoai-deploy.svc.cluster.local:8443/v1
+      api_key: os.environ/LOCAL_MODEL_TOKEN

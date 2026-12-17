@@ -1,0 +1,17 @@
+# LiteLLM component: alternative Qwen model (Modules 4/5 qwen25-05b*).
+# Adds the qwen25-05b and qwen25-05b-maas entries, replaces the settings fragment with one that
+# includes the granite-33-2b -> qwen25-05b fallback (+ cooldown), and adds the Qwen RoleBinding.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - rbac-qwen.yaml
+
+configMapGenerator:
+  - name: litellm-config
+    namespace: litellm
+    behavior: merge
+    files:
+      - 20-qwen.yaml
+      - 50-qwen-maas.yaml
+      - 90-settings.yaml

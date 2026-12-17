@@ -5,17 +5,17 @@
 #
 # scaleTargetRef.name must be the Deployment KServe creates for the LLMInferenceService.
 # KServe names it "<llmisvc-name>-kserve"; confirm the exact name on your build with:
-#   oc get deploy -n rhoai-deploy -l app.kubernetes.io/name=qwen25-05b-llmd,kserve.io/component=workload
+#   oc get deploy -n rhoai-deploy -l app.kubernetes.io/name=granite-33-2b-llmd,kserve.io/component=workload
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
-  name: qwen25-05b-llmd-keda
+  name: granite-33-2b-llmd-keda
   namespace: rhoai-deploy
 spec:
   scaleTargetRef:
     apiVersion: apps/v1
     kind: Deployment
-    name: qwen25-05b-llmd-kserve
+    name: granite-33-2b-llmd-kserve
   minReplicaCount: 1
   maxReplicaCount: 4
   pollingInterval: 15

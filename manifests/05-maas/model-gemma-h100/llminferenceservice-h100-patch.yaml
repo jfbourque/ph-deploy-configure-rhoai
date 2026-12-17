@@ -1,0 +1,24 @@
+# JSON6902 patch (not a strategic merge): LLMInferenceService is a CRD, so a merge patch would
+# replace the whole containers list and drop the image and probes from ../model-gemma.
+- op: replace
+  path: /metadata/annotations/openshift.io~1display-name
+  value: "Gemma 4 26B-A4B-it FP8 (H100, MaaS)"
+# Hopper profile: the admission webhook injects nodeSelector nvidia.com/gpu.family=hopper,
+# the nvidia.com/gpu toleration and 8 CPU / 48Gi / 1 GPU.
+- op: replace
+  path: /metadata/annotations/opendatahub.io~1hardware-profile-name
+  value: nvidia-h100
+# FP8-dynamic build from the RHOAI model catalog: native FP8 tensor cores on Hopper.
+- op: replace
+  path: /spec/model/uri
+  value: "oci://registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-fp8-dynamic:3.0"
+- op: replace
+  path: /spec/template/containers/0/args
+  value:
+    - "--max-model-len=32768"
+    - "--gpu-memory-utilization=0.90"
+    - "--max-num-seqs=64"
+    # Dot notation (the LLMInferenceService runs vLLM through a shell that strips JSON quotes).
+    - "--limit-mm-per-prompt.image=0"
+    - "--limit-mm-per-prompt.audio=0"
+    - "--enable-force-include-usage"

@@ -1,0 +1,51 @@
+# RHOAI hardware profile for NVIDIA GPU model deployments (any NVIDIA GPU, e.g. L4, A10, A100, H100).
+# Shown in the RHOAI dashboard when deploying a model or creating a workbench; the dashboard fills
+# the deployment's resource requests/limits from these identifiers and adds the scheduling rules.
+# Defaults are sized for Gemma 4 26B-A4B (manifests/04-vllm/gemma-4-26b-gpu, 05-maas/model-gemma).
+#
+# Deployments created from YAML reference it with two annotations (the dashboard writes the same):
+#   opendatahub.io/hardware-profile-name: nvidia-gpu
+#   opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+# Note: only workbenches get the profile injected by a webhook. For InferenceService /
+# LLMInferenceService YAML, keep resources, tolerations and nodeSelector in the manifest itself
+# (matching the profile); the annotation links the deployment to the profile in the dashboard.
+apiVersion: infrastructure.opendatahub.io/v1
+kind: HardwareProfile
+metadata:
+  name: nvidia-gpu
+  namespace: redhat-ods-applications
+  annotations:
+    opendatahub.io/display-name: "NVIDIA GPU"
+    opendatahub.io/description: "One or more NVIDIA GPUs (any model) for vLLM model serving. Defaults sized for a ~26B MoE model."
+    opendatahub.io/disabled: "false"
+spec:
+  identifiers:
+    - displayName: CPU
+      identifier: cpu
+      resourceType: CPU
+      minCount: 1
+      defaultCount: 4
+      maxCount: 16
+    - displayName: Memory
+      identifier: memory
+      resourceType: Memory
+      minCount: 4Gi
+      defaultCount: 32Gi
+      maxCount: 96Gi
+    - displayName: NVIDIA GPU
+      identifier: nvidia.com/gpu
+      resourceType: Accelerator
+      minCount: 1
+      defaultCount: 1
+      maxCount: 8
+  scheduling:
+    type: Node
+    node:
+      # GPU Feature Discovery label (Module 0): only nodes with a working NVIDIA GPU stack.
+      nodeSelector:
+        nvidia.com/gpu.present: "true"
+      # Dedicated GPU nodes are commonly tainted nvidia.com/gpu:NoSchedule.
+      tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule

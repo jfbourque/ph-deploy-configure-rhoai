@@ -13,6 +13,8 @@ components the rest of the workshop depends on.
 * A *connected* {ocp} cluster with cluster-admin access (see xref:getting-connected.adoc[Getting Connected])
 * An `oc` CLI session logged in to the cluster
 * Cluster pull secret with `registry.redhat.io` entitlements for {rhoai-short}
+* *GPU clusters only:* Node Feature Discovery, the NVIDIA GPU Operator, and a ready `ClusterPolicy`
+  (xref:module-00-gpu-prerequisites.adoc[Module 0]). Install these before {rhoai-short}. CPU-only clusters skip this.
 
 == Learning objectives
 
@@ -312,9 +314,9 @@ image::40-code-server-ready.png[Code Server ready,link=self,window=blank,width=7
 
 . Click the `Mark Done` link on the welcome pane in the workbench to close it, then use the `Clone Git Repository` link under `Start` to clone the workshop repo `URL`:
 +
-[source,text]
+[source,text,subs="attributes"]
 ----
-https://github.com/rhpds/ph-deploy-configure-rhoai
+{repo-url}
 ----
 +
 image::39-code-server-git-clone.png[Code Server git clone,link=self,window=blank,width=700]

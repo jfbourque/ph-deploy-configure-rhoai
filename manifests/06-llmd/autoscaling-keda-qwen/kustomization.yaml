@@ -1,0 +1,17 @@
+# ALTERNATIVE CPU MODEL — Qwen2.5-0.5B-Instruct (Alibaba, Apache-2.0).
+# Same role as manifests/06-llmd/autoscaling-keda (default: IBM Granite 3.3 2B), but uses the smaller Qwen model:
+# ~1 GB of weights, 2Gi request / 8Gi limit, faster CPU replies. Resource names use qwen25-05b*.
+# Apply this directory INSTEAD of manifests/06-llmd/autoscaling-keda (or alongside it to serve both models).
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Runnable CPU-only autoscaling: KEDA (Custom Metrics Autoscaler) scaling the llm-d
+# Deployment on a Prometheus/Thanos query. Namespaces are pinned in each manifest
+# (openshift-keda for the reader token/RBAC, rhoai-deploy for the ScaledObject), so apply
+# this without a -n override:
+#   oc apply -k manifests/06-llmd/autoscaling-keda
+resources:
+  - keda-metrics-reader-rbac.yaml
+  - clustertriggerauthentication.yaml
+  - scaledobject.yaml

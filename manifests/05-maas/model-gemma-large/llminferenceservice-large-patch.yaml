@@ -1,0 +1,17 @@
+# JSON6902 patch (LLMInferenceService is a CRD: a merge patch would replace the containers list).
+- op: replace
+  path: /metadata/annotations/openshift.io~1display-name
+  value: "Gemma 4 26B-A4B-it FP8 (GPU >= 40 GB, MaaS)"
+- op: replace
+  path: /spec/model/uri
+  value: "oci://registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-fp8-dynamic:3.0"
+- op: replace
+  path: /spec/template/containers/0/args
+  value:
+    - "--max-model-len=32768"
+    - "--gpu-memory-utilization=0.90"
+    - "--max-num-seqs=32"
+    # Dot notation (the LLMInferenceService runs vLLM through a shell that strips JSON quotes).
+    - "--limit-mm-per-prompt.image=0"
+    - "--limit-mm-per-prompt.audio=0"
+    - "--enable-force-include-usage"

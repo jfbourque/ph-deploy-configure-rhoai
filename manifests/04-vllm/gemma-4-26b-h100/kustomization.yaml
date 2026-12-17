@@ -1,0 +1,15 @@
+# H100 / Hopper variant of manifests/04-vllm/gemma-4-26b-gpu (same InferenceService name, API
+# model id, ServiceAccount and RBAC — only the model build, vLLM args, sizing and placement change).
+#   oc apply -k manifests/04-vllm/gemma-4-26b-h100 -n rhoai-deploy
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../gemma-4-26b-gpu
+
+patches:
+  - path: inferenceservice-h100-patch.yaml
+    target:
+      group: serving.kserve.io
+      kind: InferenceService
+      name: gemma-4-26b-a4b

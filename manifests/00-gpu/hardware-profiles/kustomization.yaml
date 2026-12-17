@@ -1,0 +1,8 @@
+# GPU hardware profiles for RHOAI (create after RHOAI is installed — the CRD comes with it).
+#   oc apply -k manifests/00-gpu/hardware-profiles
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - nvidia-gpu.yaml
+  - nvidia-h100.yaml

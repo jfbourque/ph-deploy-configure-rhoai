@@ -1,0 +1,72 @@
+# Gemma 4 26B-A4B on an NVIDIA GPU, published through MaaS. MaaS governs LLMInferenceService (and
+# ExternalModel) resources, not plain InferenceServices, so this is the gateway-native counterpart
+# of the GPU InferenceService in manifests/04-vllm/gemma-4-26b-gpu.
+#
+# GPU sizing: requests one whole GPU. On a single-GPU cluster stop the Gemma InferenceService first
+# (oc annotate inferenceservice gemma-4-26b-a4b -n rhoai-deploy serving.kserve.io/stop=true) —
+# the two cannot hold the same GPU. With 2+ GPUs both run side by side.
+#
+# Model build: NVFP4 (~16 GB, fits 24 GB GPUs such as the L4/A10 via Marlin kernels). On H100 /
+# Hopper apply manifests/05-maas/model-gemma-h100 instead: FP8 build (native FP8), 32K context and
+# the nvidia-h100 hardware profile.
+apiVersion: serving.kserve.io/v1alpha1
+kind: LLMInferenceService
+metadata:
+  name: gemma-4-26b-a4b-maas
+  labels:
+    opendatahub.io/dashboard: "true"
+  annotations:
+    openshift.io/display-name: "Gemma 4 26B-A4B-it NVFP4 (GPU, MaaS)"
+    # RHOAI hardware profile (manifests/00-gpu/hardware-profiles). The odh-model-controller admission
+    # webhook injects the profile's resources (requests = limits = 4 CPU / 32Gi / 1 GPU), nodeSelector
+    # (nvidia.com/gpu.present=true) and nvidia.com/gpu toleration — so they are not set below. The
+    # profile must exist before this is applied (the webhook rejects unknown profiles).
+    opendatahub.io/hardware-profile-name: nvidia-gpu
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+spec:
+  model:
+    # Red Hat modelcar from the RHOAI model catalog ("Red Hat AI validated").
+    uri: "oci://registry.redhat.io/rhai/modelcar-redhatai-gemma-4-26b-a4b-it-nvfp4:3.0"
+    name: gemma-4-26b-a4b                # OpenAI model id served by vLLM
+  replicas: 1
+  router:
+    route: {}
+    gateway:
+      refs:
+        - name: maas-default-gateway
+          namespace: openshift-ingress
+  template:
+    containers:
+      - name: main
+        # vLLM CUDA image of the RHOAI 3.5 vllm-cuda-runtime-template (CUDA 13; works with
+        # NVIDIA driver 580+). Same build that serves the Gemma InferenceService.
+        image: registry.redhat.io/rhaii/vllm-cuda-rhel9@sha256:b75cab2631623dc37534b4255bf3af1d35e9b5c2dfddb7cbf5ef254d00e66d37
+        args:
+          - "--max-model-len=8192"
+          - "--gpu-memory-utilization=0.92"
+          - "--max-num-seqs=16"
+          # Text-only. Dot notation, not JSON: the LLMInferenceService runs vLLM through a shell, which
+          # strips the quotes of '--limit-mm-per-prompt={"image":0,"audio":0}'.
+          - "--limit-mm-per-prompt.image=0"
+          - "--limit-mm-per-prompt.audio=0"
+          - "--enable-force-include-usage"  # always emit token-usage in responses (MaaS telemetry)
+        # resources, nodeSelector, tolerations: injected from the nvidia-gpu hardware profile.
+        # vLLM needs ~2 minutes to load and compile the model on first start.
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+            scheme: HTTPS
+          initialDelaySeconds: 240
+          periodSeconds: 30
+          timeoutSeconds: 30
+          failureThreshold: 5
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+            scheme: HTTPS
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 10
+          failureThreshold: 60

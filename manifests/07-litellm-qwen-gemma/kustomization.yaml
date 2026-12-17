@@ -1,0 +1,12 @@
+# Module 7 — LiteLLM variant: Granite + Qwen + the Gemma GPU model.
+#   export CLUSTER_DOMAIN=$(oc get ingress.config cluster -o jsonpath='{.spec.domain}')
+#   oc kustomize manifests/07-litellm-qwen-gemma | envsubst '${CLUSTER_DOMAIN}' | oc apply -f -
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../07-litellm
+
+components:
+  - ../07-litellm/components/qwen
+  - ../07-litellm/components/gemma

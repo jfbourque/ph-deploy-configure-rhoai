@@ -1,0 +1,16 @@
+# ALTERNATIVE CPU MODEL — Qwen2.5-0.5B-Instruct (Alibaba, Apache-2.0).
+# Same role as manifests/06-llmd/maas-subscription (default: IBM Granite 3.3 2B), but uses the smaller Qwen model:
+# ~1 GB of weights, 2Gi request / 8Gi limit, faster CPU replies. Resource names use qwen25-05b*.
+# Apply this directory INSTEAD of manifests/06-llmd/maas-subscription (or alongside it to serve both models).
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# MaaS governance for the Module 6 llm-d scaling model. The model routes through the same
+# maas-default-gateway as Module 5 (see ../service/llminferenceservice.yaml router), and this adds a
+# dedicated high-limit subscription so the autoscaling load test flows freely while Limitador still
+# meters it — giving the Module 5 Exercise 8 telemetry panels coverage of the llm-d model for free.
+resources:
+  - maasmodelref.yaml
+  - maassubscription.yaml
+  - maasauthpolicy.yaml
