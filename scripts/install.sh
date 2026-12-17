@@ -106,7 +106,8 @@ maas_host() {
 # -----------------------------------------------------------------------------
 step_preflight() {
   log "Preflight"
-  for t in oc jq curl openssl python3; do command -v $t >/dev/null || { echo "missing: $t"; exit 1; }; done
+  for t in oc jq curl openssl; do command -v $t >/dev/null || { echo "missing: $t"; exit 1; }; done
+  command -v python3 >/dev/null || warn "python3 not found (needed only for step llmd-load)"
   command -v helm >/dev/null || warn "helm not found (needed only for step external-models)"
   oc whoami
   oc version | grep -i server || true
@@ -721,6 +722,7 @@ step_llmd_load() {
   MODEL_NAME=$(echo "$MODEL_JSON" | jq -re --arg m "${CPU_NAME}-llmd" '[.data[] | select(.owned_by | test($m))][0].id' | sed 's|.*/||')
   MODEL_PATH="/${MODEL_OWNED}"
   log "Load test against ${HOST}${MODEL_PATH} (log: /tmp/llmd-load.log)"
+  command -v python3 >/dev/null || { warn "python3 is required for the llm-d load generator (manifests/06-llmd/load/load-test.py)"; return 1; }
   python3 manifests/06-llmd/load/load-test.py -c 32 -d 300 > /tmp/llmd-load.log 2>&1 &
   echo "Load test PID $! — watch: oc get hpa keda-hpa-${CPU_NAME}-llmd-keda -n ${PROJECT} -w"
 }
