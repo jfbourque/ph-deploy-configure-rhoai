@@ -1,0 +1,5 @@
+  - model_name: ministral-3-14b-maas             # GPU LLMInferenceService published by MaaS
+    litellm_params:
+      model: openai/ministral-3-14b
+      api_base: https://maas.${CLUSTER_DOMAIN}/rhoai-deploy/ministral-3-14b-maas/v1
+      api_key: os.environ/MAAS_MINISTRAL_API_KEY

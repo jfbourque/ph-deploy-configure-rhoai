@@ -1,0 +1,18 @@
+# OPTIONAL GPU MODEL (H100 / Hopper) — Ministral 3 14B through MaaS.
+# Same LLMInferenceService as ../model-ministral (name ministral-3-14b-maas, same MaaS subscription
+# manifests/05-maas/subscription-ministral), with a 64K context, more concurrent requests and the
+# nvidia-h100 hardware profile (Hopper-only placement, 8 CPU / 48Gi). Apply INSTEAD of
+# ../model-ministral on H100 clusters:
+#   oc apply -k manifests/05-maas/model-ministral-h100 -n rhoai-deploy
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../model-ministral
+
+patches:
+  - path: llminferenceservice-h100-patch.yaml
+    target:
+      group: serving.kserve.io
+      kind: LLMInferenceService
+      name: ministral-3-14b-maas

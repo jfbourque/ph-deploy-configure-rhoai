@@ -1050,7 +1050,7 @@ modèles RHOAI et la même image vLLM CUDA que l'`InferenceService` GPU.
    - `<4>` L'image vLLM CUDA du `vllm-cuda-runtime-template` de RHOAI 3.5.
    - `<5>` Le profil matériel `nvidia-gpu` ([Module 3](module-03-model-serving-platform.md), Exercice 6). Le webhook d'admission renseigne ses ressources (4 CPU, 32Gi, un GPU entier), son sélecteur de nœud GPU et sa tolérance : le manifeste n'en définit donc aucun. Créez d'abord les profils.
 
-1. Déployez le modèle et ses ressources de gouvernance. L'abonnement autorise 2 000 jetons par minute,
+1. Déployez le modèle et ses ressources de gouvernance. L'abonnement autorise 100 000 jetons par minute,
    car le GPU sert bien plus de jetons que les modèles CPU :
 
    ```bash
@@ -1079,6 +1079,9 @@ modèles RHOAI et la même image vLLM CUDA que l'`InferenceService` GPU.
 - `oc get llminferenceservice gemma-4-26b-a4b-maas -n rhoai-deploy` indique `READY=True`, le catalogue
   MaaS liste `publishers/rhoai-deploy/models/gemma-4-26b-a4b`, et l'appel renvoie une réponse
   en une ou deux secondes.
+
+> [!NOTE]
+> **Modèle GPU alternatif.** `manifests/05-maas/model-ministral` et `manifests/05-maas/subscription-ministral` publient **Ministral 3 14B Instruct** (FP8, environ 16 Go, catalogue de modèles RHOAI) de la même manière, sous le nom `ministral-3-14b-maas`. Il tient lui aussi sur un seul GPU de 24 Go comme le L4 ; sur un seul GPU, il remplace Gemma. Sur des GPU H100 (Hopper), utilisez plutôt `manifests/05-maas/model-ministral-h100` : même modèle et même abonnement, avec un contexte de 64K et le profil matériel `nvidia-h100`. **Mistral Large 3** (675B) ne tient pas sur des GPU L4 : sa plus petite version nécessite environ 403 Go de mémoire GPU (8x H100 ou A100 80 Go, ou plus).
 
 ## Résumé du module
 

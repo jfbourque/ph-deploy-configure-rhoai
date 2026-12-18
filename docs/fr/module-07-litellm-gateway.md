@@ -38,6 +38,7 @@ Dans ce module, LiteLLM sert les modèles de l'atelier de deux manières :
 | `granite-33-2b-maas` | `LLMInferenceService` du Module 5 | Passerelle MaaS, clé d'API MaaS |
 | `qwen25-05b-maas` | `LLMInferenceService` du Module 5 (modèle alternatif) | Passerelle MaaS, clé d'API MaaS |
 | `gemma-4-26b-a4b-maas` | `LLMInferenceService` GPU du Module 5 (Exercice 10) | Passerelle MaaS, clé d'API MaaS |
+| `ministral-3-14b`, `ministral-3-14b-maas` | Modèle GPU alternatif (Module 5, note de l'exercice 10) | Direct, ou passerelle MaaS |
 
 Les entrées Qwen et Gemma sont **facultatives** : appliquez la variante qui correspond aux modèles que vous avez déployés.
 
@@ -47,10 +48,12 @@ Les entrées Qwen et Gemma sont **facultatives** : appliquez la variante qui cor
 | `manifests/07-litellm-qwen` | Granite + Qwen, avec le repli de Granite vers Qwen utilisé à l'exercice 5 |
 | `manifests/07-litellm-gemma` | Granite + Gemma (en direct et via MaaS) |
 | `manifests/07-litellm-qwen-gemma` | Granite + Qwen + Gemma |
+| `manifests/07-litellm-ministral` | Granite + Ministral 3 14B (modèle GPU alternatif, direct et via MaaS) |
 
 La base contient les entrées Granite et les paramètres sous forme de fragments de configuration
 (`manifests/07-litellm/config/`). Les variantes ajoutent les fragments Qwen et Gemma, ainsi que les `RoleBindings`
-correspondants, via des composants kustomize (`manifests/07-litellm/components/`). Un conteneur d'initialisation
+correspondants, via des composants kustomize (`manifests/07-litellm/components/`). Pour Ministral,
+ajoutez `../07-litellm/components/ministral` à la liste `components` d'une variante. Un conteneur d'initialisation
 assemble les fragments dans le fichier de configuration de LiteLLM. Dans une variante, l'entrée `-maas` d'un modèle
 ne fonctionne que si vous avez aussi publié ce modèle via MaaS dans le Module 5. Appeler une entrée dont le back
 end est absent renvoie une erreur.

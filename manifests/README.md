@@ -17,6 +17,7 @@ after each. Paths are referenced from the AsciiDoc pages and are relative to the
 | MaaS (postgres, RHCL, connectivity-link, gateway, serving-operators, uwm, observability-operators, observability-datasource, enable, model, subscription, telemetry) | `05-maas/` | Module 5 (TP) |
 | llm-d + KEDA/WVA (operators, service, maas-subscription, autoscaling-keda, autoscaling) | `06-llmd/` | Module 6 (TP) |
 | Gemma GPU model through MaaS (optional): GPU LLMInferenceService + subscription; variants for >= 40 GB GPUs (FP8, 32K): `-large` (non-Hopper) and `-h100` | `05-maas/{model,subscription}-gemma`, `05-maas/model-gemma-large`, `05-maas/model-gemma-h100` | Module 5, Ex10 |
+| Ministral 3 14B (optional, alternative GPU model, FP8, one 24 GB GPU): InferenceService, MaaS model + subscription, LiteLLM component; `-h100` variants for H100 (64K context, `nvidia-h100` profile) | `04-vllm/ministral-3-14b-gpu`, `04-vllm/ministral-3-14b-h100`, `05-maas/{model,subscription}-ministral`, `05-maas/model-ministral-h100`, `07-litellm/components/ministral`, variant `07-litellm-ministral` | Module 5, Ex10 |
 | LiteLLM gateway (optional): base (Granite) with config fragments and Qwen/Gemma components | `07-litellm/` | Module 7 |
 | LiteLLM variants: + Qwen, + Gemma, + both | `07-litellm-qwen`, `07-litellm-gemma`, `07-litellm-qwen-gemma` | Module 7 |
 

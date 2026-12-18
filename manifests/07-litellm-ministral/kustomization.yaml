@@ -1,0 +1,12 @@
+# Module 7 — LiteLLM variant: Granite + Ministral 3 14B (alternative GPU model, direct and through MaaS).
+#   export CLUSTER_DOMAIN=$(oc get ingress.config cluster -o jsonpath='{.spec.domain}')
+#   oc kustomize manifests/07-litellm-ministral | sed "s|\${CLUSTER_DOMAIN}|${CLUSTER_DOMAIN}|g" | oc apply -f -
+# For other combinations, add ../07-litellm/components/ministral to another variant's components.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../07-litellm
+
+components:
+  - ../07-litellm/components/ministral

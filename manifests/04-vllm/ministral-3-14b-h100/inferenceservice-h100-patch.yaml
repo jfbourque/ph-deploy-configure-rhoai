@@ -1,0 +1,36 @@
+# Ministral 3 14B Instruct 2512 on NVIDIA H100 (Hopper, 80 GB HBM3 / 94 GB on H100 NVL).
+#
+# Same FP8 build as the L4 overlay: FP8 runs natively on Hopper tensor cores. What changes:
+#   * 80 GB holds the ~16 GB of weights with ~50 GB of KV cache (about 300K tokens), so the context
+#     grows from 16K to 64K with far more concurrent requests.
+#   * 64K also fits a 40 GB MIG slice (GPU_MIG_CONFIG=all-3g.40gb, ~100K tokens of KV cache). On a
+#     whole 80 GB GPU you can raise --max-model-len up to the model's 256K (262144).
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: ministral-3-14b
+  annotations:
+    openshift.io/display-name: "Ministral 3 14B Instruct FP8 (H100)"
+    # Hopper hardware profile instead of the generic nvidia-gpu one: the admission webhook injects its
+    # nodeSelector (nvidia.com/gpu.family=hopper), toleration and resources (8 CPU / 48Gi / 1 GPU).
+    opendatahub.io/hardware-profile-name: nvidia-h100
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+spec:
+  predictor:
+    model:
+      args:
+        # Mistral-native tokenizer, config and weights (model card recommendation).
+        - "--tokenizer-mode=mistral"
+        - "--config-format=mistral"
+        - "--load-format=mistral"
+        - "--max-model-len=65536"
+        - "--gpu-memory-utilization=0.90"
+        - "--max-num-seqs=64"
+        # Text-only like the L4 variant; remove to enable image input (H100 has the memory).
+        - '--limit-mm-per-prompt={"image":0}'
+        - "--enable-force-include-usage"
+        # Multi-GPU node (e.g. 8x H100 HGX / AWS p5.48xlarge): shard across GPUs with tensor
+        # parallelism, and set resources explicitly to the same GPU count (explicit resources
+        # override the profile defaults), e.g.:
+        # - "--tensor-parallel-size=2"
+      #   resources: {requests: {nvidia.com/gpu: "2"}, limits: {nvidia.com/gpu: "2"}}

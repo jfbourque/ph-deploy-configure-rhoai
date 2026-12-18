@@ -1,5 +1,8 @@
 # Subscription for the Gemma GPU model. The GPU serves far more tokens than the CPU models, so
-# the token limit is higher than the CPU demo subscriptions (100 tokens/min).
+# the token limit is far higher than the CPU demo subscriptions (100 tokens/min): every request counts
+# its prompt (a chat resends its whole history) plus the answer, and LiteLLM sends all its users through
+# one key, so a low limit returns HTTP 429 after a few chat turns. 100,000 tokens/min is about what one
+# L4 can generate, so the limit does not throttle normal use.
 apiVersion: maas.opendatahub.io/v1alpha1
 kind: MaaSSubscription
 metadata:
@@ -16,5 +19,5 @@ spec:
     - name: gemma-4-26b-a4b-maas
       namespace: rhoai-deploy
       tokenRateLimits:
-        - limit: 2000
+        - limit: 100000
           window: 1m
