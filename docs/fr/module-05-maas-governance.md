@@ -1081,7 +1081,7 @@ modèles RHOAI et la même image vLLM CUDA que l'`InferenceService` GPU.
   en une ou deux secondes.
 
 > [!NOTE]
-> **Modèle GPU alternatif.** `manifests/05-maas/model-ministral` et `manifests/05-maas/subscription-ministral` publient **Ministral 3 14B Instruct** (FP8, environ 16 Go, catalogue de modèles RHOAI) de la même manière, sous le nom `ministral-3-14b-maas`. Il tient lui aussi sur un seul GPU de 24 Go comme le L4 ; sur un seul GPU, il remplace Gemma. **Mistral Large 3** (675B) ne tient pas sur des GPU L4 : sa plus petite version nécessite environ 403 Go de mémoire GPU (8x H100 ou A100 80 Go, ou plus).
+> **Modèle GPU alternatif.** `manifests/05-maas/model-ministral` et `manifests/05-maas/subscription-ministral` publient **Ministral 3 14B Instruct** (FP8, environ 16 Go, catalogue de modèles RHOAI) de la même manière, sous le nom `ministral-3-14b-maas`. Il tient lui aussi sur un seul GPU de 24 Go comme le L4 ; sur un seul GPU, il remplace Gemma. Sur des GPU H100 (Hopper), utilisez plutôt `manifests/05-maas/model-ministral-h100` : même modèle et même abonnement, avec un contexte de 64K et le profil matériel `nvidia-h100`. **Mistral Large 3** (675B) ne tient pas sur des GPU L4 : sa plus petite version nécessite environ 403 Go de mémoire GPU (8x H100 ou A100 80 Go, ou plus).
 
 ## Résumé du module
 

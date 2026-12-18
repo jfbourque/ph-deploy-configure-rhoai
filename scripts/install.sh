@@ -25,6 +25,8 @@
 #   GPU_MIG_CONFIG=all-3g.40gb   (gpu step, optional) enable MIG on MIG-capable GPUs (H100/H200/A100)
 #   GPU_MIG_STRATEGY=single|mixed (default single)
 #   GPU_MAAS_MODEL_DIR=manifests/05-maas/model-ministral   (maas-gpu: Ministral 3 14B instead of Gemma)
+#                     manifests/05-maas/model-ministral-h100  (same on H100/Hopper: 64K context, nvidia-h100)
+#   (vllm-gpu equivalents: GPU_MODEL_DIR=manifests/04-vllm/ministral-3-14b-gpu or ministral-3-14b-h100)
 #   LITELLM_DIR=manifests/<variant>   (litellm: use this LiteLLM variant instead of the auto-selected one)
 #   CPU_MODEL=granite|qwen   CPU model for Modules 4-6 (default granite = IBM Granite 3.3 2B;
 #                            qwen = Qwen2.5-0.5B, smaller/faster). Both can be served side by side.

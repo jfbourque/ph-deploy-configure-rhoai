@@ -11,7 +11,7 @@
 #   model  granite    IBM Granite 3.3 2B          CPU (default) or GPU (--gpu, single only)
 #          qwen       Qwen2.5-0.5B                CPU
 #          gemma      Gemma 4 26B-A4B             GPU, >= 20 GB (build picked from the detected GPU)
-#          ministral  Ministral 3 14B (FP8)       GPU, >= 20 GB
+#          ministral  Ministral 3 14B (FP8)       GPU, >= 20 GB (64K context + nvidia-h100 profile on Hopper)
 #   mode   single     KServe InferenceService, OpenShift token auth (Module 4)
 #          maas       LLMInferenceService behind the MaaS gateway, API keys + rate limits (Module 5)
 #   --litellm  also refresh the LiteLLM gateway (Module 7) and call every model through it
@@ -106,9 +106,13 @@ case "$MODEL:$MODE" in
     if [ "$ACTION" = delete ]; then MAAS_DIR=manifests/05-maas/model-gemma
     else need_20gb; MAAS_DIR=$GPU_MAAS_DIR; fi ;;
   ministral:*)
-    NEEDS_GPU=yes; [ "$ACTION" = delete ] || need_20gb
-    SINGLE_DIR=manifests/04-vllm/ministral-3-14b-gpu
-    MAAS_DIR=manifests/05-maas/model-ministral; SUB_DIR=manifests/05-maas/subscription-ministral ;;
+    NEEDS_GPU=yes; SUB_DIR=manifests/05-maas/subscription-ministral
+    # Hopper (H100/H200): same build with a 64K context and the nvidia-h100 profile; same object names,
+    # so delete works with either overlay.
+    sfx=gpu msfx=""
+    if [ "$ACTION" != delete ]; then need_20gb; [ "$GPU_TIER" = hopper ] && sfx=h100 msfx=-h100; fi
+    SINGLE_DIR=manifests/04-vllm/ministral-3-14b-$sfx
+    MAAS_DIR=manifests/05-maas/model-ministral$msfx ;;
 esac
 
 # Name of the first object of <kind> in a kustomize overlay.

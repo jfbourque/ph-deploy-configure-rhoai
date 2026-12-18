@@ -1081,7 +1081,7 @@ model catalog and the same vLLM CUDA image as the GPU `InferenceService`.
   within a second or two.
 
 > [!NOTE]
-> **Alternative GPU model.** `manifests/05-maas/model-ministral` and `manifests/05-maas/subscription-ministral` publish **Ministral 3 14B Instruct** (FP8, about 16 GB, RHOAI model catalog) the same way, as `ministral-3-14b-maas`. It also fits one 24 GB GPU such as the L4, and on a single GPU it replaces Gemma. **Mistral Large 3** (675B) does not fit L4 GPUs: its smallest build needs about 403 GB of GPU memory (8x H100 or A100 80 GB, or larger).
+> **Alternative GPU model.** `manifests/05-maas/model-ministral` and `manifests/05-maas/subscription-ministral` publish **Ministral 3 14B Instruct** (FP8, about 16 GB, RHOAI model catalog) the same way, as `ministral-3-14b-maas`. It also fits one 24 GB GPU such as the L4, and on a single GPU it replaces Gemma. On H100 (Hopper) GPUs, use `manifests/05-maas/model-ministral-h100` instead: same model and subscription, with a 64K context and the `nvidia-h100` hardware profile. **Mistral Large 3** (675B) does not fit L4 GPUs: its smallest build needs about 403 GB of GPU memory (8x H100 or A100 80 GB, or larger).
 
 ## Module summary
 

@@ -36,6 +36,8 @@ deployed as an `InferenceService`.
 Ministral 3 14B (FP8, fits one 24 GB GPU) is available as an alternative GPU model:
 `GPU_MODEL_DIR=manifests/04-vllm/ministral-3-14b-gpu scripts/install.sh vllm-gpu` and
 `GPU_MAAS_MODEL_DIR=manifests/05-maas/model-ministral scripts/install.sh maas-gpu`.
+On H100 (Hopper) GPUs, use the `ministral-3-14b-h100` and `model-ministral-h100` overlays instead
+(64K context, `nvidia-h100` hardware profile); `scripts/deploy-model.sh` picks them automatically.
 
 **Deploy one model:** [`scripts/deploy-model.sh`](scripts/deploy-model.sh) deploys, tests or removes a
 single model on an installed cluster, as single serving (KServe `InferenceService`, token auth) or

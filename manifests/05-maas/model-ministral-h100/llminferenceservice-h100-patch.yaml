@@ -1,0 +1,24 @@
+# JSON6902 patch (not a strategic merge): LLMInferenceService is a CRD, so a merge patch would
+# replace the whole containers list and drop the image and probes from ../model-ministral.
+- op: replace
+  path: /metadata/annotations/openshift.io~1display-name
+  value: "Ministral 3 14B Instruct FP8 (H100, MaaS)"
+# Hopper profile: the admission webhook injects nodeSelector nvidia.com/gpu.family=hopper,
+# the nvidia.com/gpu toleration and 8 CPU / 48Gi / 1 GPU.
+- op: replace
+  path: /metadata/annotations/opendatahub.io~1hardware-profile-name
+  value: nvidia-h100
+# Same FP8 build (native on Hopper). 80 GB leaves ~50 GB of KV cache: 64K context (also fits a
+# 40 GB MIG slice); raise --max-model-len up to 262144 on a whole 80 GB GPU.
+- op: replace
+  path: /spec/template/containers/0/args
+  value:
+    - "--tokenizer-mode=mistral"
+    - "--config-format=mistral"
+    - "--load-format=mistral"
+    - "--max-model-len=65536"
+    - "--gpu-memory-utilization=0.90"
+    - "--max-num-seqs=64"
+    # Dot notation (the LLMInferenceService runs vLLM through a shell that strips JSON quotes).
+    - "--limit-mm-per-prompt.image=0"
+    - "--enable-force-include-usage"
