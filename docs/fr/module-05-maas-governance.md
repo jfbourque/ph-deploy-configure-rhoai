@@ -1050,7 +1050,7 @@ modèles RHOAI et la même image vLLM CUDA que l'`InferenceService` GPU.
    - `<4>` L'image vLLM CUDA du `vllm-cuda-runtime-template` de RHOAI 3.5.
    - `<5>` Le profil matériel `nvidia-gpu` ([Module 3](module-03-model-serving-platform.md), Exercice 6). Le webhook d'admission renseigne ses ressources (4 CPU, 32Gi, un GPU entier), son sélecteur de nœud GPU et sa tolérance : le manifeste n'en définit donc aucun. Créez d'abord les profils.
 
-1. Déployez le modèle et ses ressources de gouvernance. L'abonnement autorise 2 000 jetons par minute,
+1. Déployez le modèle et ses ressources de gouvernance. L'abonnement autorise 100 000 jetons par minute,
    car le GPU sert bien plus de jetons que les modèles CPU :
 
    ```bash

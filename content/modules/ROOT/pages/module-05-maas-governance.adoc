@@ -1290,7 +1290,7 @@ spec:
     Exercise 6). The admission webhook fills in its resources (4 CPU, 32Gi, one whole GPU), GPU node
     selector, and toleration, so the manifest sets none. Create the profiles first.
 
-. Deploy the model and its governance resources. The subscription allows 2,000 tokens per minute,
+. Deploy the model and its governance resources. The subscription allows 100,000 tokens per minute,
   because the GPU serves far more tokens than the CPU models:
 +
 [source,bash,role="execute",subs="attributes"]

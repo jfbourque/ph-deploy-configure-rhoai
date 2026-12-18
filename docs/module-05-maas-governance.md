@@ -1050,7 +1050,7 @@ model catalog and the same vLLM CUDA image as the GPU `InferenceService`.
    - `<4>` The vLLM CUDA image of the RHOAI 3.5 `vllm-cuda-runtime-template`.
    - `<5>` The `nvidia-gpu` hardware profile ([Module 3](module-03-model-serving-platform.md), Exercise 6). The admission webhook fills in its resources (4 CPU, 32Gi, one whole GPU), GPU node selector, and toleration, so the manifest sets none. Create the profiles first.
 
-1. Deploy the model and its governance resources. The subscription allows 2,000 tokens per minute,
+1. Deploy the model and its governance resources. The subscription allows 100,000 tokens per minute,
    because the GPU serves far more tokens than the CPU models:
 
    ```bash
