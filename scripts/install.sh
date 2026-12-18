@@ -39,7 +39,7 @@
 set -euo pipefail
 
 # Repository root: the parent of this script's directory (symlinks resolved).
-REPO=${REPO:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}
+REPO=${REPO:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}
 CPU_MODEL=${CPU_MODEL:-granite}
 set_cpu_model() {
   case "$CPU_MODEL" in
@@ -444,6 +444,11 @@ step_vllm_cpu() {
   test_isvc "$CPU_NAME"
 }
 
+# GPUs requested by running/pending pods other than InferenceService <isvc>'s.
+gpu_used_except() { # <isvc>
+  oc get pods -A -o json | jq --arg i "$1" '[.items[] | select(.status.phase=="Running" or .status.phase=="Pending") | select(.metadata.labels["serving.kserve.io/inferenceservice"] != $i) | .spec.containers[].resources.limits["nvidia.com/gpu"] // "0" | tonumber] | add // 0'
+}
+
 # GPU — model on the vLLM CUDA runtime. Default: Gemma 4 26B-A4B (NVFP4).
 #   GPU_MODEL_DIR=manifests/04-vllm/granite-33-2b-gpu ./install vllm-gpu   # small Granite 3.3 2B instead
 step_vllm_gpu() {
@@ -467,8 +472,21 @@ step_vllm_gpu() {
   done
   local total used
   total=$(oc get nodes -o json | jq '[.items[] | select(.spec.unschedulable != true) | .status.allocatable["nvidia.com/gpu"] // "0" | tonumber] | add // 0')
-  used=$(oc get pods -A -o json | jq --arg i "$isvc" '[.items[] | select(.status.phase=="Running" or .status.phase=="Pending") | select(.metadata.labels["serving.kserve.io/inferenceservice"] != $i) | .spec.containers[].resources.limits["nvidia.com/gpu"] // "0" | tonumber] | add // 0')
+  used=$(gpu_used_except "$isvc")
   echo "Schedulable GPUs: ${total}, already requested by other pods: ${used}"
+  if [ "$total" -le "$used" ]; then
+    # Free the GPU from the workshop's MaaS GPU models (maas-gpu does the reverse).
+    local o
+    for o in $GPU_LLMISVCS; do
+      if oc get llminferenceservice "$o" -n "$PROJECT" >/dev/null 2>&1; then
+        warn "No free GPU — deleting the MaaS GPU model ${o}"
+        oc delete llminferenceservice "$o" -n "$PROJECT" --wait=true
+        # The model pod keeps the GPU until it has fully terminated.
+        oc wait --for=delete pod -l app.kubernetes.io/name="$o" -n "$PROJECT" --timeout=5m 2>/dev/null || true
+      fi
+    done
+    used=$(gpu_used_except "$isvc")
+  fi
   if [ "$total" -le "$used" ]; then
     warn "No free GPU — ${isvc} will stay Pending. GPU pods currently holding them:"
     oc get pods -A -o json | jq -r '.items[] | select([.spec.containers[].resources.limits["nvidia.com/gpu"] // empty] | length > 0) | "  \(.metadata.namespace)/\(.metadata.name)"'
@@ -478,6 +496,8 @@ step_vllm_gpu() {
   fi
   ensure_gpu_profiles
   oc apply -k "$dir" -n "$PROJECT"
+  # maas-gpu may have stopped this InferenceService to free the GPU: start it again.
+  oc annotate inferenceservice "$isvc" -n "$PROJECT" serving.kserve.io/stop- >/dev/null 2>&1 || true
   # Large models: first pull of a ~16 GB modelcar (Gemma NVFP4) plus model load takes several minutes.
   oc wait inferenceservice/"$isvc" -n "$PROJECT" --for=condition=Ready --timeout=40m
   oc get inferenceservice "$isvc" -n "$PROJECT"
@@ -746,6 +766,37 @@ step_llmd_load() {
 GPU_ISVCS="granite-33-2b-gpu gemma-4-26b-a4b ministral-3-14b"
 GPU_LLMISVCS="gemma-4-26b-a4b-maas ministral-3-14b-maas"
 
+# Mint a MaaS API key for subscription <sub>, wait for <llmis> in the catalog, and ask model <served>
+# one question through the gateway (retries 401/403 while a new subscription's policies are applied).
+# Returns non-zero if the call does not succeed.
+maas_try_model() { # <llmis> <served> <sub>
+  local llmis=$1 served=$2 sub=$3
+  local HOST KEY
+  HOST=$(maas_host)
+  KEY=$(curl -sSk -X POST "${HOST}/maas-api/v1/api-keys" -H "Authorization: Bearer $(oc whoami -t)" \
+    -H "Content-Type: application/json" -d "{\"name\":\"${served}-key\",\"expiresIn\":\"1h\",\"subscription\":\"${sub}\"}" | jq -r .key)
+  for i in $(seq 1 20); do
+    curl -sSk "${HOST}/maas-api/v1/models" -H "Authorization: Bearer ${KEY}" \
+      | jq -e --arg o "${PROJECT}/${llmis}" '[.data[]? | select(.ready==true and .owned_by==$o)][0]' >/dev/null 2>&1 && break
+    echo "waiting for ${served} in the MaaS catalog (${i}/20)..."; sleep 5
+  done
+  # A new subscription's auth and rate-limit policies can take a minute or two to apply: retry 401/403.
+  local out code start=$SECONDS
+  for i in $(seq 1 60); do
+    out=$(curl -sSk "${HOST}/${PROJECT}/${llmis}/v1/chat/completions" -H "Authorization: Bearer ${KEY}" \
+      -H "Content-Type: application/json" -w '\nHTTP %{http_code} %{time_total}s' \
+      -d "{\"model\":\"${served}\",\"messages\":[{\"role\":\"user\",\"content\":\"Why is the sky blue? One sentence.\"}],\"max_tokens\":60}")
+    code=$(echo "$out" | tail -1 | awk '{print $2}')
+    case "$code" in
+      401|403) [ $((i % 6)) -eq 1 ] && echo "gateway returned ${code}: subscription policies not applied yet ($((SECONDS - start))s)..."; sleep 5 ;;
+      *) break ;;
+    esac
+  done
+  [ "$code" = 200 ] || { echo "$out"; return 1; }
+  echo "$out" | sed -E 's/.*"content":"([^"]*)".*/answer: \1/'
+  echo "(policies ready after $((SECONDS - start))s)"
+}
+
 step_maas_gpu() {
   local total used
   total=$(gpu_total)
@@ -803,25 +854,9 @@ step_maas_gpu() {
   until oc get deploy "${llmis}-kserve" -n "$PROJECT" >/dev/null 2>&1; do sleep 5; done
   oc rollout status deploy/"${llmis}-kserve" -n "$PROJECT" --timeout=30m
   oc apply -k "$subdir"
-  local HOST KEY
-  HOST=$(maas_host)
-  KEY=$(curl -sSk -X POST "${HOST}/maas-api/v1/api-keys" -H "Authorization: Bearer $(oc whoami -t)" \
-    -H "Content-Type: application/json" -d "{\"name\":\"${served}-key\",\"expiresIn\":\"1h\",\"subscription\":\"${sub}\"}" | jq -r .key)
-  for i in $(seq 1 20); do
-    curl -sSk "${HOST}/maas-api/v1/models" -H "Authorization: Bearer ${KEY}" \
-      | jq -e --arg o "${PROJECT}/${llmis}" '[.data[]? | select(.ready==true and .owned_by==$o)][0]' >/dev/null 2>&1 && break
-    echo "waiting for ${served} in the MaaS catalog (${i}/20)..."; sleep 5
-  done
-  # A new subscription's gateway auth policy can take a few seconds to apply: retry 401/403 briefly.
-  local out code
-  for i in $(seq 1 12); do
-    out=$(curl -sSk "${HOST}/${PROJECT}/${llmis}/v1/chat/completions" -H "Authorization: Bearer ${KEY}" \
-      -H "Content-Type: application/json" -w '\nHTTP %{http_code} %{time_total}s' \
-      -d "{\"model\":\"${served}\",\"messages\":[{\"role\":\"user\",\"content\":\"Why is the sky blue? One sentence.\"}],\"max_tokens\":60}")
-    code=$(echo "$out" | tail -1 | awk '{print $2}')
-    case "$code" in 401|403) echo "gateway returned ${code}, auth policy not applied yet (${i}/12)..."; sleep 5 ;; *) break ;; esac
-  done
-  echo "$out" | sed -E 's/.*"content":"([^"]*)".*/answer: \1/'
+  MAAS_GPU_OK=no
+  if maas_try_model "$llmis" "$served" "$sub"; then MAAS_GPU_OK=yes
+  else warn "${served} did not answer through MaaS (see above)"; fi
 }
 
 # -----------------------------------------------------------------------------
@@ -1207,11 +1242,14 @@ Steps (run in this order):
 EOF
 }
 
-[ $# -eq 0 ] && { usage; exit 0; }
-[ "$1" = all ] && set -- "${STEPS_ALL[@]}"
-for s in "$@"; do
-  fn="step_${s//-/_}"
-  declare -F "$fn" >/dev/null || { echo "unknown step: $s"; usage; exit 1; }
-  "$fn"
-done
-log "Done: $*"
+# Run the steps only when executed; when sourced (scripts/deploy-model.sh) just define the functions.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  [ $# -eq 0 ] && { usage; exit 0; }
+  [ "$1" = all ] && set -- "${STEPS_ALL[@]}"
+  for s in "$@"; do
+    fn="step_${s//-/_}"
+    declare -F "$fn" >/dev/null || { echo "unknown step: $s"; usage; exit 1; }
+    "$fn"
+  done
+  log "Done: $*"
+fi

@@ -37,6 +37,22 @@ Ministral 3 14B (FP8, fits one 24 GB GPU) is available as an alternative GPU mod
 `GPU_MODEL_DIR=manifests/04-vllm/ministral-3-14b-gpu scripts/install.sh vllm-gpu` and
 `GPU_MAAS_MODEL_DIR=manifests/05-maas/model-ministral scripts/install.sh maas-gpu`.
 
+**Deploy one model:** [`scripts/deploy-model.sh`](scripts/deploy-model.sh) deploys, tests or removes a
+single model on an installed cluster, as single serving (KServe `InferenceService`, token auth) or
+through MaaS (API keys, rate limits):
+
+```bash
+scripts/deploy-model.sh <granite|qwen|gemma|ministral> <single|maas> [--gpu] [--litellm]
+scripts/deploy-model.sh ministral maas --litellm   # publish through MaaS, then refresh LiteLLM
+scripts/deploy-model.sh granite single --gpu       # Granite on the GPU instead of the CPU
+scripts/deploy-model.sh delete qwen single         # remove a model
+scripts/deploy-model.sh status                     # deployed models and GPU usage
+```
+
+Granite and Qwen run on CPU (Granite also on GPU with `--gpu`, single serving only); Gemma and
+Ministral need a GPU with at least 20 GB. On a single-GPU cluster, deploying a GPU model frees the GPU
+from the other workshop GPU models.
+
 **Owner:** eformat
 **Migrated from:** https://github.com/rhai-code/zt-rhoai-deploy-configure-showroom
 
