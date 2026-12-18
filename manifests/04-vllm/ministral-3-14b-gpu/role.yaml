@@ -1,0 +1,11 @@
+# kube-rbac-proxy authorizes each request with a SubjectAccessReview for
+# `get inferenceservices.serving.kserve.io/ministral-3-14b` — this Role grants exactly that.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ministral-3-14b-inference-get
+rules:
+  - apiGroups: ["serving.kserve.io"]
+    resources: ["inferenceservices"]
+    resourceNames: ["ministral-3-14b"]
+    verbs: ["get"]

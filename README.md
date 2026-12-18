@@ -33,6 +33,10 @@ labels) and applies the matching configuration:
 With one GPU, Gemma is served through MaaS only (and through LiteLLM); with two or more, it is also
 deployed as an `InferenceService`.
 
+Ministral 3 14B (FP8, fits one 24 GB GPU) is available as an alternative GPU model:
+`GPU_MODEL_DIR=manifests/04-vllm/ministral-3-14b-gpu scripts/install.sh vllm-gpu` and
+`GPU_MAAS_MODEL_DIR=manifests/05-maas/model-ministral scripts/install.sh maas-gpu`.
+
 **Owner:** eformat
 **Migrated from:** https://github.com/rhai-code/zt-rhoai-deploy-configure-showroom
 

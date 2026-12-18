@@ -1,0 +1,8 @@
+# OPTIONAL GPU MODEL — Ministral 3 14B Instruct (Mistral AI) through MaaS (alternative to model-gemma).
+#   oc apply -k manifests/05-maas/model-ministral -n rhoai-deploy
+#   oc apply -k manifests/05-maas/subscription-ministral
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - llminferenceservice.yaml

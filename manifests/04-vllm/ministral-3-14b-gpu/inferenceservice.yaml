@@ -1,0 +1,52 @@
+# Ministral 3 14B Instruct 2512 (Mistral AI, Apache-2.0) on one NVIDIA GPU with >= 24 GB (L4, A10, ...).
+# Alternative GPU model to Gemma 4 26B-A4B (same pattern as manifests/04-vllm/gemma-4-26b-gpu).
+# OpenAI model id = InferenceService name (ministral-3-14b).
+#
+# Model: RedHatAI/Ministral-3-14B-Instruct-2512 from the RHOAI model catalog (rhai/...:3.0, built for
+# RHOAI 3.x): FP8 weights (~15.7 GB, native FP8 on Ada/Hopper/Blackwell). The modelcar carries both
+# the Mistral-native (consolidated.safetensors, params.json, tekken.json) and Hugging Face formats;
+# vLLM loads the Mistral-native one, as recommended on the model card.
+# Mistral Large 3 (675B) does NOT fit L4s: its smallest build (NVFP4) needs ~403 GB of GPU memory.
+#
+# Prerequisites: GPU stack (Module 0), the vllm-cuda-runtime in the project (Module 3) and the GPU
+# hardware profiles (Module 3, Exercise 6). On a single-GPU cluster stop the other GPU model first.
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: ministral-3-14b
+  annotations:
+    openshift.io/display-name: "Ministral 3 14B Instruct FP8 (GPU)"
+    opendatahub.io/template-name: "vllm-cuda-runtime-template"
+    opendatahub.io/template-display-name: "vLLM NVIDIA GPU ServingRuntime for KServe"
+    serving.kserve.io/deploymentMode: RawDeployment
+    # RHOAI hardware profile: the admission webhook injects its resources (4 CPU / 32Gi / 1 GPU),
+    # nodeSelector (nvidia.com/gpu.present=true) and nvidia.com/gpu toleration.
+    opendatahub.io/hardware-profile-name: nvidia-gpu
+    opendatahub.io/hardware-profile-namespace: redhat-ods-applications
+    security.opendatahub.io/enable-auth: "true"
+  labels:
+    opendatahub.io/dashboard: "true"
+    opendatahub.io/genai-asset: "true"
+    networking.kserve.io/visibility: exposed
+spec:
+  predictor:
+    minReplicas: 1
+    maxReplicas: 1
+    model:
+      modelFormat:
+        name: vLLM
+      runtime: vllm-cuda-runtime
+      storageUri: "oci://registry.redhat.io/rhai/modelcar-ministral-3-14b-instruct-2512:3.0"
+      args:
+        # Mistral-native tokenizer, config and weights (model card recommendation).
+        - "--tokenizer-mode=mistral"
+        - "--config-format=mistral"
+        - "--load-format=mistral"
+        # ~15.7 GB of FP8 weights on a 24 GB GPU: 16K context leaves room for the KV cache.
+        - "--max-model-len=16384"
+        - "--gpu-memory-utilization=0.92"
+        - "--max-num-seqs=16"
+        # Text-only: don't reserve memory for the vision encoder.
+        - '--limit-mm-per-prompt={"image":0}'
+        - "--enable-force-include-usage"  # always emit token-usage in responses (MaaS telemetry)
+      # resources: injected from the nvidia-gpu hardware profile (4 CPU, 32Gi, 1 GPU).

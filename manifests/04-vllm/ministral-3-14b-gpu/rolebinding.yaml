@@ -1,0 +1,11 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ministral-3-14b-caller-inference-get
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ministral-3-14b-inference-get
+subjects:
+  - kind: ServiceAccount
+    name: ministral-3-14b-caller

@@ -1,0 +1,14 @@
+# Let the LiteLLM ServiceAccount call the Ministral 3 14B GPU InferenceService.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: litellm-ministral-3-14b
+  namespace: rhoai-deploy
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ministral-3-14b-inference-get
+subjects:
+  - kind: ServiceAccount
+    name: litellm
+    namespace: litellm

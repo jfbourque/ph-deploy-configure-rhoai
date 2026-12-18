@@ -1,0 +1,10 @@
+# Publishes the ministral-3-14b-maas LLMInferenceService through MaaS (same namespace as the model).
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSModelRef
+metadata:
+  name: ministral-3-14b-maas
+  namespace: rhoai-deploy
+spec:
+  modelRef:
+    kind: LLMInferenceService
+    name: ministral-3-14b-maas

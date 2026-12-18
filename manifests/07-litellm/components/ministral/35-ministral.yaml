@@ -1,0 +1,5 @@
+  - model_name: ministral-3-14b                  # GPU InferenceService (alternative GPU model)
+    litellm_params:
+      model: openai/ministral-3-14b
+      api_base: https://ministral-3-14b-predictor.rhoai-deploy.svc.cluster.local:8443/v1
+      api_key: os.environ/LOCAL_MODEL_TOKEN

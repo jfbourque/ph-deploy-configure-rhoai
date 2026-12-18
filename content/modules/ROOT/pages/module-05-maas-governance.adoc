@@ -1323,6 +1323,12 @@ curl -sSk "${HOST}/rhoai-deploy/gemma-4-26b-a4b-maas/v1/chat/completions" \
   catalog lists `publishers/rhoai-deploy/models/gemma-4-26b-a4b`, and the call returns an answer
   within a second or two.
 
+NOTE: *Alternative GPU model.* `manifests/05-maas/model-ministral` and
+`manifests/05-maas/subscription-ministral` publish *Ministral 3 14B Instruct* (FP8, about 16 GB,
+RHOAI model catalog) the same way, as `ministral-3-14b-maas`. It also fits one 24 GB GPU such as
+the L4, and on a single GPU it replaces Gemma. *Mistral Large 3* (675B) does not fit L4 GPUs:
+its smallest build needs about 403 GB of GPU memory (8x H100 or A100 80 GB, or larger).
+
 == Module summary
 
 **What you accomplished:**

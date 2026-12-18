@@ -1,0 +1,12 @@
+apiVersion: maas.opendatahub.io/v1alpha1
+kind: MaaSAuthPolicy
+metadata:
+  name: ministral-3-14b-auth
+  namespace: models-as-a-service
+spec:
+  subjects:
+    groups:
+      - name: system:authenticated:oauth
+  modelRefs:
+    - name: ministral-3-14b-maas
+      namespace: rhoai-deploy

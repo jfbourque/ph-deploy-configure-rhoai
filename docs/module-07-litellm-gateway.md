@@ -38,6 +38,7 @@ In this module, LiteLLM serves the workshop models in two ways:
 | `granite-33-2b-maas` | Module 5 `LLMInferenceService` | MaaS gateway, MaaS API key |
 | `qwen25-05b-maas` | Module 5 `LLMInferenceService` (alternative model) | MaaS gateway, MaaS API key |
 | `gemma-4-26b-a4b-maas` | Module 5 GPU `LLMInferenceService` (Exercise 10) | MaaS gateway, MaaS API key |
+| `ministral-3-14b`, `ministral-3-14b-maas` | Alternative GPU model (Module 5, Exercise 10 note) | Direct, or MaaS gateway |
 
 The Qwen and Gemma entries are **opt-in**: apply the variant that matches the models you deployed.
 
@@ -47,10 +48,12 @@ The Qwen and Gemma entries are **opt-in**: apply the variant that matches the mo
 | `manifests/07-litellm-qwen` | Granite + Qwen, plus the Granite-to-Qwen fallback used in Exercise 5 |
 | `manifests/07-litellm-gemma` | Granite + Gemma (direct and through MaaS) |
 | `manifests/07-litellm-qwen-gemma` | Granite + Qwen + Gemma |
+| `manifests/07-litellm-ministral` | Granite + Ministral 3 14B (alternative GPU model, direct and through MaaS) |
 
 The base holds the Granite entries and the settings as configuration fragments
 (`manifests/07-litellm/config/`). The variants add the Qwen and Gemma fragments, and the matching
-`RoleBindings`, through kustomize components (`manifests/07-litellm/components/`). An init container
+`RoleBindings`, through kustomize components (`manifests/07-litellm/components/`). For Ministral,
+add `../07-litellm/components/ministral` to a variant's `components` list. An init container
 joins the fragments into LiteLLM's configuration file. Within a variant, the `-maas` entry of a model
 only works if you also published that model through MaaS in Module 5. Calling an entry whose back
 end is missing returns an error.

@@ -1,0 +1,17 @@
+# LiteLLM component: Ministral 3 14B on GPU — the direct InferenceService entry
+# (manifests/04-vllm/ministral-3-14b-gpu) and the MaaS entry (manifests/05-maas/model-ministral),
+# plus the RoleBinding for the InferenceService. Add it to a variant's components list, e.g.:
+#   components: [../07-litellm/components/ministral]
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - rbac-ministral.yaml
+
+configMapGenerator:
+  - name: litellm-config
+    namespace: litellm
+    behavior: merge
+    files:
+      - 35-ministral.yaml
+      - 65-ministral-maas.yaml

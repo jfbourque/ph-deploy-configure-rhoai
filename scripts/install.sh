@@ -24,6 +24,8 @@
 #                                              gemma-4-26b-gpu otherwise)
 #   GPU_MIG_CONFIG=all-3g.40gb   (gpu step, optional) enable MIG on MIG-capable GPUs (H100/H200/A100)
 #   GPU_MIG_STRATEGY=single|mixed (default single)
+#   GPU_MAAS_MODEL_DIR=manifests/05-maas/model-ministral   (maas-gpu: Ministral 3 14B instead of Gemma)
+#   LITELLM_DIR=manifests/<variant>   (litellm: use this LiteLLM variant instead of the auto-selected one)
 #   CPU_MODEL=granite|qwen   CPU model for Modules 4-6 (default granite = IBM Granite 3.3 2B;
 #                            qwen = Qwen2.5-0.5B, smaller/faster). Both can be served side by side.
 #   FORCE_DSC=1    apply the workshop DSCI/DSC even if they already exist
@@ -457,7 +459,7 @@ step_vllm_gpu() {
   log "GPU: ${isvc} on vLLM CUDA (${dir})"
   # Remove the other GPU InferenceServices from this repo so they don't hold the GPU.
   local other
-  for other in granite-33-2b-gpu gemma-4-26b-a4b; do
+  for other in $GPU_ISVCS; do
     [ "$other" = "$isvc" ] && continue
     oc delete inferenceservice "$other" -n "$PROJECT" --ignore-not-found --wait=true
     # The predictor pod keeps the GPU until it has fully terminated.
@@ -740,54 +742,86 @@ step_llmd_load() {
 # -----------------------------------------------------------------------------
 # Module 5 (optional, GPU) — publish Gemma 4 26B-A4B through MaaS as a GPU LLMInferenceService.
 # On a single-GPU cluster this stops the Gemma InferenceService (vllm-gpu step) to free the GPU.
+# GPU models the workshop can put on the GPU (InferenceServices and MaaS LLMInferenceServices).
+GPU_ISVCS="granite-33-2b-gpu gemma-4-26b-a4b ministral-3-14b"
+GPU_LLMISVCS="gemma-4-26b-a4b-maas ministral-3-14b-maas"
+
 step_maas_gpu() {
-  log "Module 5 Ex10: Gemma GPU LLMInferenceService gemma-4-26b-a4b-maas"
   local total used
-  total=$(oc get nodes -o json | jq '[.items[] | select(.spec.unschedulable != true) | .status.allocatable["nvidia.com/gpu"] // "0" | tonumber] | add // 0')
-  [ "$total" -gt 0 ] || { warn "No schedulable NVIDIA GPU — skipping (run the gpu step first)"; return 0; }
-  # Pick the Gemma build for the detected GPU (or GPU_MAAS_MODEL_DIR); skip if Gemma does not fit.
+  total=$(gpu_total)
+  [ "$total" -gt 0 ] || { warn "No schedulable NVIDIA GPU — skipping maas-gpu (run the gpu step first)"; return 0; }
+  # Pick the model: GPU_MAAS_MODEL_DIR (e.g. manifests/05-maas/model-ministral), else the Gemma
+  # build for the detected GPU; skip if Gemma does not fit.
   local mdir=${GPU_MAAS_MODEL_DIR:-}
   if [ -z "$mdir" ]; then
     detect_gpu; describe_gpu
     mdir=$GPU_MAAS_DIR
     [ -n "$mdir" ] || { warn "GPU too small for Gemma (tier ${GPU_TIER}) — skipping maas-gpu"; return 0; }
   fi
-  used=$(oc get pods -A -o json | jq '[.items[] | select(.status.phase=="Running" or .status.phase=="Pending") | select((.metadata.name | startswith("gemma-4-26b-a4b-maas")) | not) | .spec.containers[].resources.limits["nvidia.com/gpu"] // "0" | tonumber] | add // 0')
-  if [ "$total" -le "$used" ] && oc get inferenceservice gemma-4-26b-a4b -n "$PROJECT" >/dev/null 2>&1; then
-    warn "No free GPU — stopping the Gemma InferenceService so MaaS can use the GPU."
-    warn "Restore later with: oc annotate inferenceservice gemma-4-26b-a4b -n ${PROJECT} serving.kserve.io/stop-"
-    oc annotate inferenceservice gemma-4-26b-a4b -n "$PROJECT" serving.kserve.io/stop=true --overwrite
-    oc wait --for=delete pod -l serving.kserve.io/inferenceservice=gemma-4-26b-a4b -n "$PROJECT" --timeout=5m || true
+  # Names come from the overlay: LLMInferenceService, served model id, and its subscription directory.
+  local llmis served subdir sub
+  read -r llmis served <<<"$(oc kustomize "$mdir" | oc apply --dry-run=client -o json -f - \
+    | jq -r '[(if .kind=="List" then .items[] else . end) | select(.kind=="LLMInferenceService")][0] | "\(.metadata.name) \(.spec.model.name)"')"
+  case "$mdir" in
+    *ministral*) subdir=manifests/05-maas/subscription-ministral ;;
+    *)         subdir=manifests/05-maas/subscription-gemma ;;
+  esac
+  sub=$(oc kustomize "$subdir" | oc apply --dry-run=client -o json -f - | jq -r '[(if .kind=="List" then .items[] else . end) | select(.kind=="MaaSSubscription")][0].metadata.name')
+  log "Module 5 Ex10: GPU LLMInferenceService ${llmis} (${mdir})"
+
+  # Free the GPU if every GPU is taken: delete the other workshop MaaS GPU models, stop the workshop
+  # GPU InferenceServices (restore with: oc annotate inferenceservice <name> serving.kserve.io/stop-).
+  used=$(oc get pods -A -o json | jq --arg l "$llmis" '[.items[] | select(.status.phase=="Running" or .status.phase=="Pending") | select((.metadata.name | startswith($l)) | not) | .spec.containers[].resources.limits["nvidia.com/gpu"] // "0" | tonumber] | add // 0')
+  if [ "$total" -le "$used" ]; then
+    local o
+    for o in $GPU_LLMISVCS; do
+      [ "$o" = "$llmis" ] && continue
+      if oc get llminferenceservice "$o" -n "$PROJECT" >/dev/null 2>&1; then
+        warn "No free GPU — deleting the MaaS GPU model ${o}"; oc delete llminferenceservice "$o" -n "$PROJECT" --wait=true
+      fi
+    done
+    for o in $GPU_ISVCS; do
+      if oc get inferenceservice "$o" -n "$PROJECT" >/dev/null 2>&1; then
+        warn "No free GPU — stopping the InferenceService ${o} (restore: oc annotate inferenceservice ${o} -n ${PROJECT} serving.kserve.io/stop-)"
+        oc annotate inferenceservice "$o" -n "$PROJECT" serving.kserve.io/stop=true --overwrite
+        oc wait --for=delete pod -l serving.kserve.io/inferenceservice="$o" -n "$PROJECT" --timeout=5m || true
+      fi
+    done
   fi
   ensure_gpu_profiles
-  echo "Gemma MaaS model: ${mdir}"
   oc apply -k "$mdir" -n "$PROJECT"
   # Single GPU: a changed LLMInferenceService cannot roll (the old pod keeps the GPU until the new
   # one is Ready, and there is no update-strategy field). Drop the older ReplicaSets so the new pod
   # gets the GPU.
   if [ "$total" -le 1 ]; then
     sleep 10
-    oc get rs -n "$PROJECT" -o json | jq -r '[.items[] | select(.metadata.name | test("^gemma-4-26b-a4b-maas-kserve-[a-z0-9]+$"))] | sort_by(.metadata.creationTimestamp) | .[:-1][] | .metadata.name' \
+    oc get rs -n "$PROJECT" -o json | jq -r --arg re "^${llmis}-kserve-[a-z0-9]+$" '[.items[] | select(.metadata.name | test($re))] | sort_by(.metadata.creationTimestamp) | .[:-1][] | .metadata.name' \
       | while read -r rs; do oc delete rs "$rs" -n "$PROJECT"; done
   fi
-  oc wait --for=condition=Ready llminferenceservice/gemma-4-26b-a4b-maas -n "$PROJECT" --timeout=30m
+  oc wait --for=condition=Ready llminferenceservice/"$llmis" -n "$PROJECT" --timeout=30m
   # The Ready condition can still reflect the previous pod after a change: wait for the rollout too.
-  until oc get deploy gemma-4-26b-a4b-maas-kserve -n "$PROJECT" >/dev/null 2>&1; do sleep 5; done
-  oc rollout status deploy/gemma-4-26b-a4b-maas-kserve -n "$PROJECT" --timeout=30m
-  oc apply -k manifests/05-maas/subscription-gemma
+  until oc get deploy "${llmis}-kserve" -n "$PROJECT" >/dev/null 2>&1; do sleep 5; done
+  oc rollout status deploy/"${llmis}-kserve" -n "$PROJECT" --timeout=30m
+  oc apply -k "$subdir"
   local HOST KEY
   HOST=$(maas_host)
   KEY=$(curl -sSk -X POST "${HOST}/maas-api/v1/api-keys" -H "Authorization: Bearer $(oc whoami -t)" \
-    -H "Content-Type: application/json" -d '{"name":"gemma-key","expiresIn":"1h","subscription":"gemma-4-26b-a4b-demo"}' | jq -r .key)
+    -H "Content-Type: application/json" -d "{\"name\":\"${served}-key\",\"expiresIn\":\"1h\",\"subscription\":\"${sub}\"}" | jq -r .key)
   for i in $(seq 1 20); do
     curl -sSk "${HOST}/maas-api/v1/models" -H "Authorization: Bearer ${KEY}" \
-      | jq -e --arg o "${PROJECT}/gemma-4-26b-a4b-maas" '[.data[]? | select(.ready==true and .owned_by==$o)][0]' >/dev/null 2>&1 && break
-    echo "waiting for gemma in the MaaS catalog (${i}/20)..."; sleep 5
+      | jq -e --arg o "${PROJECT}/${llmis}" '[.data[]? | select(.ready==true and .owned_by==$o)][0]' >/dev/null 2>&1 && break
+    echo "waiting for ${served} in the MaaS catalog (${i}/20)..."; sleep 5
   done
-  curl -sSk "${HOST}/${PROJECT}/gemma-4-26b-a4b-maas/v1/chat/completions" -H "Authorization: Bearer ${KEY}" \
-    -H "Content-Type: application/json" -w '\nHTTP %{http_code} %{time_total}s\n' \
-    -d '{"model":"gemma-4-26b-a4b","messages":[{"role":"user","content":"Why is the sky blue? One sentence."}],"max_tokens":60}' \
-    | sed -E 's/.*"content":"([^"]*)".*/answer: \1/'
+  # A new subscription's gateway auth policy can take a few seconds to apply: retry 401/403 briefly.
+  local out code
+  for i in $(seq 1 12); do
+    out=$(curl -sSk "${HOST}/${PROJECT}/${llmis}/v1/chat/completions" -H "Authorization: Bearer ${KEY}" \
+      -H "Content-Type: application/json" -w '\nHTTP %{http_code} %{time_total}s' \
+      -d "{\"model\":\"${served}\",\"messages\":[{\"role\":\"user\",\"content\":\"Why is the sky blue? One sentence.\"}],\"max_tokens\":60}")
+    code=$(echo "$out" | tail -1 | awk '{print $2}')
+    case "$code" in 401|403) echo "gateway returned ${code}, auth policy not applied yet (${i}/12)..."; sleep 5 ;; *) break ;; esac
+  done
+  echo "$out" | sed -E 's/.*"content":"([^"]*)".*/answer: \1/'
 }
 
 # -----------------------------------------------------------------------------
@@ -817,7 +851,8 @@ step_litellm() {
   fi
   # Fill in any MaaS key that is missing or empty (e.g. a model published after LiteLLM was set up).
   local var sub cur new
-  for pair in MAAS_API_KEY:granite-33-2b-demo MAAS_QWEN_API_KEY:qwen25-05b-demo MAAS_GEMMA_API_KEY:gemma-4-26b-a4b-demo; do
+  for pair in MAAS_API_KEY:granite-33-2b-demo MAAS_QWEN_API_KEY:qwen25-05b-demo MAAS_GEMMA_API_KEY:gemma-4-26b-a4b-demo \
+              MAAS_MINISTRAL_API_KEY:ministral-3-14b-demo; do
     var=${pair%%:*}; sub=${pair#*:}
     cur=$(oc get secret litellm-secrets -n litellm -o jsonpath="{.data.${var}}" | base64 -d 2>/dev/null || true)
     if [ -z "$cur" ]; then
@@ -830,17 +865,29 @@ step_litellm() {
   done
 
   # Include the optional models only if they are deployed (InferenceService or MaaS model).
-  local qwen=no gemma=no dir=manifests/07-litellm
+  local qwen=no gemma=no ministral=no dir=manifests/07-litellm
   { oc get inferenceservice qwen25-05b -n "$PROJECT" || oc get llminferenceservice qwen25-05b-maas -n "$PROJECT"; } >/dev/null 2>&1 && qwen=yes
   { oc get inferenceservice gemma-4-26b-a4b -n "$PROJECT" || oc get llminferenceservice gemma-4-26b-a4b-maas -n "$PROJECT"; } >/dev/null 2>&1 && gemma=yes
+  { oc get inferenceservice ministral-3-14b -n "$PROJECT" || oc get llminferenceservice ministral-3-14b-maas -n "$PROJECT"; } >/dev/null 2>&1 && ministral=yes
   [ "$qwen" = yes ] && dir=${dir}-qwen
   [ "$gemma" = yes ] && dir=${dir}-gemma
-  log "Module 7 Ex3: deploy LiteLLM (${dir}; qwen=${qwen} gemma=${gemma})"
+  if [ "$ministral" = yes ]; then
+    if [ "$qwen" = no ] && [ "$gemma" = no ]; then
+      dir=manifests/07-litellm-ministral
+    elif [ -z "${LITELLM_DIR:-}" ]; then
+      warn "Ministral 3 14B is deployed too, but there is no ready-made variant for this combination:"
+      warn "add ../07-litellm/components/ministral to ${dir}'s components (or a copy) and set LITELLM_DIR"
+    fi
+  fi
+  # LITELLM_DIR overrides the choice (any variant directory under manifests/).
+  dir=${LITELLM_DIR:-$dir}
+  log "Module 7 Ex3: deploy LiteLLM (${dir}; qwen=${qwen} gemma=${gemma} ministral=${ministral})"
   oc kustomize "$dir" | render_domain | oc apply -f -
   oc rollout status deploy/litellm-db -n litellm --timeout=5m
   # oc apply does not prune: drop the RoleBindings of models no longer included.
   [ "$qwen" = yes ] || oc delete rolebinding litellm-qwen25-05b -n "$PROJECT" --ignore-not-found
   [ "$gemma" = yes ] || oc delete rolebinding litellm-gemma-4-26b-a4b -n "$PROJECT" --ignore-not-found
+  case "$dir" in *ministral*) ;; *) oc delete rolebinding litellm-ministral-3-14b -n "$PROJECT" --ignore-not-found ;; esac
   # ConfigMap left over from the pre-generator layout (the config name now carries a hash).
   oc delete configmap litellm-config -n litellm --ignore-not-found
   oc rollout status deploy/litellm -n litellm --timeout=5m
@@ -985,13 +1032,14 @@ EOF
       curl -sSk -m 20 -X DELETE "${HOST}/maas-api/v1/api-keys/${id}" -H "Authorization: Bearer $(oc whoami -t)" >/dev/null || true
     done
   fi
-  run oc delete rolebinding litellm-granite-33-2b litellm-qwen25-05b litellm-gemma-4-26b-a4b -n "$PROJECT" --ignore-not-found
+  run oc delete rolebinding litellm-granite-33-2b litellm-qwen25-05b litellm-gemma-4-26b-a4b litellm-ministral-3-14b -n "$PROJECT" --ignore-not-found
   run oc delete namespace litellm --ignore-not-found --wait=false
 
   log "clean 2/8: workshop models and governance (Modules 4-6, GPU)"
   local d
   for d in 06-llmd/autoscaling-keda 06-llmd/autoscaling-keda-qwen 06-llmd/maas-subscription 06-llmd/maas-subscription-qwen \
-           05-maas/subscription 05-maas/subscription-qwen 05-maas/subscription-gemma 05-maas/telemetry; do
+           05-maas/subscription 05-maas/subscription-qwen 05-maas/subscription-gemma 05-maas/subscription-ministral \
+           05-maas/telemetry; do
     run oc delete -k "manifests/$d" --ignore-not-found
   done
   run oc delete clustertriggerauthentication ai-inference-keda-thanos --ignore-not-found
